@@ -22,6 +22,7 @@ import {
   YAxis,
 } from "recharts";
 import { fetchBuildings, optimizeBuilding, sendAgentChat } from "../api";
+import BuildingProfileSummaryCard from "./BuildingProfileSummaryCard";
 
 export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuildingId }) {
   const [quickPicks, setQuickPicks] = useState(["GB_100015", "GB_100005"]);
@@ -515,6 +516,8 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
               </div>
             </div>
           </div>
+
+          <BuildingProfileSummaryCard optResult={optResult} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-4">

@@ -413,9 +413,44 @@ def optimize_single_building(
         artifacts_dir=ARTIFACTS_DIR,
     )
     recommendations = generate_facility_recommendations(row_dict, opt_result, anomaly_info)
+    profile_keys = [
+        "Building_ID",
+        "Building_Type",
+        "Lifecycle_Stage",
+        "Floor_Area_m2",
+        "Number_of_Floors",
+        "Construction_Age_Years",
+        "Occupancy_Count",
+        "Occupancy_Rate_Percent",
+        "HVAC_Load_kW",
+        "Lighting_Load_kW",
+        "Indoor_Temperature_C",
+        "Indoor_Humidity_Percent",
+        "CO2_Concentration_ppm",
+        "Air_Quality_Index",
+        "Daylight_Utilization_Percent",
+        "Renewable_Energy_Output_kW",
+        "Battery_Storage_Level_Percent",
+        "Grid_Energy_Consumption_kWh",
+        "Carbon_Emission_kgCO2",
+        "Occupant_Comfort_Score",
+        "Sensor_Health_Index",
+        "Equipment_Failure_Risk",
+        "Energy_Efficiency_Rating",
+    ]
+    building_features = {
+        k: (
+            str(row_dict[k])
+            if isinstance(row_dict.get(k), str)
+            else (float(row_dict[k]) if row_dict.get(k) is not None else None)
+        )
+        for k in profile_keys
+        if k in row_dict
+    }
     return OptimizeResponse(
         **opt_result,
         anomaly_info=anomaly_info,
+        building_features=building_features,
         recommendations=recommendations,
     )
 

@@ -74,6 +74,7 @@ class OptimizeResponse(BaseModel):
     radar_metrics: dict[str, dict[str, float]]
     guardrails: dict[str, Any]
     anomaly_info: dict[str, Any]
+    building_features: dict[str, Any]
     recommendations: list[dict[str, Any]]
 
 
