@@ -13,7 +13,8 @@ const TABS = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("overview");
-  const [selectedBuildingId, setSelectedBuildingId] = useState("GB_100005");
+  const [selectedBuildingId, setSelectedBuildingId] = useState("GB_100029");
+  const [userPickedBuilding, setUserPickedBuilding] = useState(false);
   const [health, setHealth] = useState(null);
   const [overview, setOverview] = useState(null);
   const [backendError, setBackendError] = useState("");
@@ -26,6 +27,9 @@ export default function App() {
       const [h, o] = await Promise.all([fetchHealth(), fetchOverviewMetrics()]);
       setHealth(h);
       setOverview(o);
+      if (!userPickedBuilding && o?.default_agent_building_id) {
+        setSelectedBuildingId(o.default_agent_building_id);
+      }
     } catch (err) {
       setBackendError(err.message || "Unable to reach FastAPI backend at localhost:8000");
     } finally {
@@ -38,6 +42,7 @@ export default function App() {
   }, []);
 
   const handleSelectBuildingForAgent = (buildingId) => {
+    setUserPickedBuilding(true);
     setSelectedBuildingId(buildingId);
     setActiveTab("agent");
   };
@@ -131,7 +136,10 @@ export default function App() {
         {activeTab === "agent" && (
           <AgentOptimizerTab
             selectedBuildingId={selectedBuildingId}
-            onSelectBuildingId={setSelectedBuildingId}
+            onSelectBuildingId={(id) => {
+              setUserPickedBuilding(true);
+              setSelectedBuildingId(id);
+            }}
           />
         )}
       </main>

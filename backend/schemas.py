@@ -39,15 +39,17 @@ class OverviewMetricsResponse(BaseModel):
     institutional_anomalies: int
     avg_occupant_comfort_score: float
     total_grid_energy_kwh: float
-    model_metrics: dict[str, dict[str, float]]
+    model_metrics: dict[str, dict[str, Any]]
     actual_vs_predicted: list[dict[str, Any]]
     lifecycle_breakdown: list[dict[str, Any]]
     waste_quadrant: list[dict[str, Any]]
     median_hvac_intensity: float
+    p96_hvac_intensity: float
     feature_importance: list[dict[str, Any]]
     anomaly_breakdown: list[dict[str, Any]]
     portfolio_savings_potential: dict[str, Any]
     sensor_scatter: list[dict[str, Any]]
+    default_agent_building_id: str
 
 
 class BuildingsResponse(BaseModel):

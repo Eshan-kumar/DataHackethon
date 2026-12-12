@@ -3,6 +3,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  LabelList,
   Legend,
   ReferenceArea,
   ReferenceLine,
@@ -13,6 +15,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
+const DRIVER_COLORS = [
+  "#10b981",
+  "#14b8a6",
+  "#06b6d4",
+  "#0ea5e9",
+  "#38bdf8",
+  "#22d3ee",
+  "#34d399",
+  "#6ee7b7",
+];
 
 const TYPE_COLORS = {
   Commercial: "#10b981",
@@ -44,7 +57,11 @@ export default function OverviewTab({ overview, health }) {
 
   const normalQuad = (overview.waste_quadrant || []).filter((p) => !p.is_anomaly);
   const anomQuad = (overview.waste_quadrant || []).filter((p) => p.is_anomaly);
-  const medianIntensity = overview.median_hvac_intensity || 0.05;
+  const medianIntensity = overview.median_hvac_intensity || 0.012;
+  const p96Intensity = overview.p96_hvac_intensity || 0.13;
+  const anomalyCoveragePct = overview.total_buildings
+    ? (overview.total_anomalies / overview.total_buildings) * 100
+    : 0;
 
   const kpis = [
     {
@@ -55,23 +72,23 @@ export default function OverviewTab({ overview, health }) {
       accent: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
     },
     {
-      label: "Energy Model Accuracy (R²)",
-      value: energyMetrics.r2 !== undefined ? energyMetrics.r2.toFixed(4) : "—",
-      sub: `MAE: ${energyMetrics.mae !== undefined ? energyMetrics.mae.toFixed(1) : "—"} kWh · Comfort MAE: ${comfortMetrics.mae !== undefined ? comfortMetrics.mae.toFixed(2) : "—"}`,
+      label: "Forecasting Precision (100 - wMAPE)",
+      value: energyMetrics.precision_pct !== undefined ? `${energyMetrics.precision_pct.toFixed(1)}%` : "—",
+      sub: `Model: ${energyMetrics.best_model || "Surrogate"} · MAE: ${energyMetrics.mae !== undefined ? energyMetrics.mae.toFixed(0) : "—"} kWh`,
       icon: Activity,
       accent: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
     },
     {
-      label: "Avg Occupant Comfort Score",
-      value: `${overview.avg_occupant_comfort_score.toFixed(1)} / 100`,
-      sub: `${overview.total_anomalies.toLocaleString()} total flagged anomalies`,
+      label: "Anomaly Detection Coverage",
+      value: `${anomalyCoveragePct.toFixed(1)}%`,
+      sub: `${overview.total_anomalies.toLocaleString()} flagged (${overview.commercial_anomalies} Commercial, ${overview.institutional_anomalies} Institutional)`,
       icon: Gauge,
       accent: "text-amber-400 bg-amber-500/10 border-amber-500/20",
     },
     {
-      label: "Total Portfolio Grid Energy",
-      value: `${(overview.total_grid_energy_kwh / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
-      sub: `${overview.commercial_anomalies} Commercial & ${overview.institutional_anomalies} Institutional alerts`,
+      label: "Avg Comfort & Grid Energy",
+      value: `${overview.avg_occupant_comfort_score.toFixed(1)} / 100`,
+      sub: `Total Grid: ${(overview.total_grid_energy_kwh / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
       icon: Zap,
       accent: "text-violet-400 bg-violet-500/10 border-violet-500/20",
     },
@@ -135,6 +152,8 @@ export default function OverviewTab({ overview, health }) {
                   type="number"
                   dataKey="HVAC_Intensity_kW_m2"
                   name="HVAC Intensity (kW/m²)"
+                  domain={[0, p96Intensity]}
+                  allowDataOverflow={true}
                   stroke="#94a3b8"
                   tick={{ fontSize: 11 }}
                 />
@@ -142,6 +161,7 @@ export default function OverviewTab({ overview, health }) {
                   x1={0}
                   x2={40}
                   y1={medianIntensity}
+                  y2={p96Intensity}
                   fill="#ef4444"
                   fillOpacity={0.12}
                   stroke="#f59e0b"
@@ -180,7 +200,7 @@ export default function OverviewTab({ overview, health }) {
               <BarChart
                 data={overview.feature_importance || []}
                 layout="vertical"
-                margin={{ top: 8, right: 20, bottom: 8, left: 24 }}
+                margin={{ top: 8, right: 44, bottom: 8, left: 24 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} unit="%" />
@@ -201,7 +221,18 @@ export default function OverviewTab({ overview, health }) {
                   }}
                   formatter={(v) => [`${Number(v).toFixed(2)}%`, "Importance Share"]}
                 />
-                <Bar dataKey="importance" name="Importance (%)" fill="#38bdf8" radius={[0, 6, 6, 0]} />
+                <Bar dataKey="importance" name="Importance (%)" radius={[0, 6, 6, 0]}>
+                  {(overview.feature_importance || []).map((_, idx) => (
+                    <Cell key={`driver-${idx}`} fill={DRIVER_COLORS[idx % DRIVER_COLORS.length]} />
+                  ))}
+                  <LabelList
+                    dataKey="importance"
+                    position="right"
+                    formatter={(v) => `${Number(v).toFixed(1)}%`}
+                    fill="#cbd5e1"
+                    fontSize={11}
+                  />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

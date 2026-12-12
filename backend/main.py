@@ -148,8 +148,9 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         for _, r in quad_df.iterrows()
     ]
     median_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].median()), 4)
+    p96_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].quantile(0.96)), 4)
 
-    # Top 8 feature importances from energy_model
+    # Top 8 feature importances from energy_model (supports both tree and linear models)
     feature_labels = {
         "HVAC_Load_kW": "HVAC Load (kW)",
         "Lighting_Load_kW": "Lighting Load (kW)",
@@ -172,8 +173,14 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
     }
     try:
         feat_names = list(energy_model.named_steps["preprocessor"].get_feature_names_out())
-        importances = list(energy_model.named_steps["regressor"].feature_importances_)
-        total_imp = max(sum(importances), 1.0)
+        reg = energy_model.named_steps["regressor"]
+        if hasattr(reg, "feature_importances_"):
+            importances = [float(x) for x in reg.feature_importances_]
+        elif hasattr(reg, "coef_"):
+            importances = [abs(float(x)) for x in reg.coef_]
+        else:
+            importances = [1.0 for _ in feat_names]
+        total_imp = max(sum(importances), 1e-6)
         paired = sorted(
             zip(feat_names, importances),
             key=lambda item: item[1],
@@ -228,6 +235,19 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         "estimated_co2_tons_saved": round((est_kwh * 0.42) / 1000.0, 2),
     }
 
+    # Pick a clean anomalous Commercial building (Sensor_Health_Index >= 60) as Tab 3 default
+    clean_comm_anom = enriched[
+        enriched["is_anomaly"]
+        & (enriched["Building_Type"] == "Commercial")
+        & (enriched["Sensor_Health_Index"] >= 60.0)
+        & (enriched["Equipment_Failure_Risk"] <= 0.7)
+    ]
+    default_agent_building_id = (
+        str(clean_comm_anom.iloc[0]["Building_ID"])
+        if not clean_comm_anom.empty
+        else str(enriched.iloc[0]["Building_ID"])
+    )
+
     APP_STATE["overview"] = {
         "total_buildings": total_buildings,
         "total_anomalies": total_anomalies,
@@ -240,10 +260,12 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         "lifecycle_breakdown": lifecycle_breakdown,
         "waste_quadrant": waste_quadrant,
         "median_hvac_intensity": median_hvac_intensity,
+        "p96_hvac_intensity": p96_hvac_intensity,
         "feature_importance": feature_importance,
         "anomaly_breakdown": anomaly_breakdown,
         "portfolio_savings_potential": portfolio_savings_potential,
         "sensor_scatter": sensor_scatter,
+        "default_agent_building_id": default_agent_building_id,
     }
 
 

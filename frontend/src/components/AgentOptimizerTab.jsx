@@ -40,10 +40,11 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
   const [messages, setMessages] = useState([]);
 
   useEffect(() => {
-    fetchBuildings({ onlyAnomalies: true, limit: 6 })
+    fetchBuildings({ buildingType: "Commercial", onlyAnomalies: true, limit: 5 })
       .then((res) => {
         const ids = (res.buildings || []).map((b) => b.Building_ID);
-        if (ids.length > 0) setQuickPicks(ids);
+        const merged = Array.from(new Set([...ids, "GB_100005"])).slice(0, 6);
+        if (merged.length > 0) setQuickPicks(merged);
       })
       .catch(() => {});
   }, []);
