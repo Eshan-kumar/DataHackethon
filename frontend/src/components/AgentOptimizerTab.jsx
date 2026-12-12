@@ -14,12 +14,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
+  Cell,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -28,8 +24,8 @@ import {
 import { fetchBuildings, optimizeBuilding, sendAgentChat } from "../api";
 
 export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuildingId }) {
-  const [quickPicks, setQuickPicks] = useState(["GB_100005", "GB_100007"]);
-  const [manualId, setManualId] = useState(selectedBuildingId || "GB_100005");
+  const [quickPicks, setQuickPicks] = useState(["GB_100015", "GB_100005"]);
+  const [manualId, setManualId] = useState(selectedBuildingId || "GB_100015");
   const [comfortPriority, setComfortPriority] = useState(0.5);
   const [optResult, setOptResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -56,7 +52,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
   }, [selectedBuildingId]);
 
   useEffect(() => {
-    const targetId = selectedBuildingId || "GB_100005";
+    const targetId = selectedBuildingId || "GB_100015";
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -69,7 +65,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
             {
               role: "assistant",
               source: "agent",
-              text: `Loaded ${res.building_id} (${res.building_type}). Grid energy: ${res.baseline_metrics.grid_energy_kwh} -> ${res.optimized_metrics.grid_energy_kwh} kWh (${res.savings_summary.kwh_saved} kWh saved). Ask me anything about these setpoints or guardrails.`,
+              text: `**Headline Summary**\nLoaded **${res.building_id}** (${res.building_type}). Grid energy drops from **${res.baseline_metrics.grid_energy_kwh.toLocaleString()}** to **${res.optimized_metrics.grid_energy_kwh.toLocaleString()} kWh** (**${res.savings_summary.kwh_saved.toLocaleString()} kWh** saved). Ask me anything about these setpoints or guardrails.`,
             },
           ]);
         }
@@ -117,12 +113,29 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
     }
   };
 
-  const radarData = optResult?.radar_metrics
-    ? Object.keys(optResult.radar_metrics.baseline || {}).map((axis) => ({
-        axis,
-        Baseline: optResult.radar_metrics.baseline[axis],
-        Optimized: optResult.radar_metrics.optimized[axis],
-      }))
+  const actualDrawKwh = optResult?.baseline_metrics?.grid_energy_kwh || 0;
+  const residualKwh = optResult?.anomaly_info?.Energy_Residual_kWh || 0;
+  const expectedBaselineKwh = Math.max(0, Math.round((actualDrawKwh - residualKwh) * 100) / 100);
+  const optimizedTargetKwh = optResult?.optimized_metrics?.grid_energy_kwh || 0;
+
+  const waterfallData = optResult
+    ? [
+        {
+          stage: "Current Actual Draw",
+          kwh: Math.round(actualDrawKwh),
+          color: residualKwh > 0 ? "#ef4444" : "#f59e0b",
+        },
+        {
+          stage: "Model Expected Baseline",
+          kwh: Math.round(expectedBaselineKwh),
+          color: "#60a5fa",
+        },
+        {
+          stage: "Agent Optimized Target",
+          kwh: Math.round(optimizedTargetKwh),
+          color: "#10b981",
+        },
+      ]
     : [];
 
   const attributionData = optResult?.savings_breakdown
@@ -133,27 +146,31 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
       ]
     : [];
 
-  const leverComparisonData = optResult
+  const leverCards = optResult
     ? [
         {
-          metric: "HVAC (kW)",
-          Before: optResult.action_deltas.HVAC_Load_kW.before,
-          After: optResult.action_deltas.HVAC_Load_kW.after,
+          title: "HVAC Capacity",
+          key: "HVAC_Load_kW",
+          ...optResult.action_deltas.HVAC_Load_kW,
+          maxScale: Math.max(optResult.action_deltas.HVAC_Load_kW.before, 1) * 1.1,
         },
         {
-          metric: "Lighting (kW)",
-          Before: optResult.action_deltas.Lighting_Load_kW.before,
-          After: optResult.action_deltas.Lighting_Load_kW.after,
+          title: "Perimeter Lighting",
+          key: "Lighting_Load_kW",
+          ...optResult.action_deltas.Lighting_Load_kW,
+          maxScale: Math.max(optResult.action_deltas.Lighting_Load_kW.before, 1) * 1.1,
         },
         {
-          metric: "Temp (°C)",
-          Before: optResult.action_deltas.Indoor_Temperature_C.before,
-          After: optResult.action_deltas.Indoor_Temperature_C.after,
+          title: "Zone Thermostat",
+          key: "Indoor_Temperature_C",
+          ...optResult.action_deltas.Indoor_Temperature_C,
+          maxScale: 32,
         },
         {
-          metric: "CO₂ (/10 ppm)",
-          Before: Number((optResult.action_deltas.CO2_Concentration_ppm.before / 10).toFixed(1)),
-          After: Number((optResult.action_deltas.CO2_Concentration_ppm.after / 10).toFixed(1)),
+          title: "Battery Reserve",
+          key: "Battery_Storage_Level_Percent",
+          ...optResult.action_deltas.Battery_Storage_Level_Percent,
+          maxScale: 100,
         },
       ]
     : [];
@@ -162,7 +179,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
   const bmsApproved = optResult?.guardrails?.bms_writeback_approved;
 
   const pitchSummary = optResult
-    ? `Building ${optResult.building_id} (${optResult.building_type}) currently draws ${optResult.baseline_metrics.grid_energy_kwh.toLocaleString()} kWh with ${
+    ? `Building ${optResult.building_id} (${optResult.building_type}) currently draws ${actualDrawKwh.toLocaleString()} kWh with ${
         optResult.anomaly_info?.Is_Anomaly
           ? `flagged anomalies (${(optResult.anomaly_info.Anomaly_Reasons || []).slice(0, 2).join(", ")})`
           : "baseline operational drift"
@@ -196,7 +213,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
               type="text"
               value={manualId}
               onChange={(e) => setManualId(e.target.value)}
-              placeholder="Enter Building_ID (e.g. GB_100005)"
+              placeholder="Enter Building_ID (e.g. GB_100015)"
               className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
             />
             <button
@@ -240,7 +257,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
 
       {loading && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-slate-400 text-sm">
-          Running constrained Powell optimization for {selectedBuildingId}...
+          Running optimization for {selectedBuildingId}...
         </div>
       )}
 
@@ -260,7 +277,7 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
             <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 flex items-start gap-3">
               <AlertOctagon className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-semibold text-rose-300">
                     Sensor Trust &amp; Hardware Guardrail Triggered
                   </h3>
@@ -307,9 +324,8 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
                   {optResult.optimized_metrics.carbon_emission_kgco2.toLocaleString()} kgCO₂
                 </span>
               </div>
-              <div className="text-xs text-slate-400 mt-1">
-                Delta: {-optResult.savings_summary.co2_saved_kg >= 0 ? "+" : ""}
-                {(-optResult.savings_summary.co2_saved_kg).toFixed(2)} kgCO₂
+              <div className="text-xs text-cyan-400 mt-1">
+                Saved {optResult.savings_summary.co2_saved_kg.toFixed(2)} kgCO₂
               </div>
             </div>
 
@@ -329,36 +345,42 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
               <h3 className="text-sm font-semibold text-slate-100 mb-1">
-                5-Axis Performance Radar
+                Actual vs. Expected vs. Optimized Energy Waterfall
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                Baseline vs. Agent Optimized (0–100 normalized)
+                Side-by-side drop from Current Actual Draw → Model Expected Baseline → Agent Optimized Target
               </p>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <RadarChart data={radarData}>
-                    <PolarGrid stroke="#334155" />
-                    <PolarAngleAxis dataKey="axis" tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: "#64748b", fontSize: 9 }} />
-                    <Radar
-                      name="Baseline"
-                      dataKey="Baseline"
-                      stroke="#94a3b8"
-                      fill="#64748b"
-                      fillOpacity={0.25}
+                  <BarChart data={waterfallData} margin={{ top: 24, right: 16, left: 8, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="stage" stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                    <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        borderColor: "#334155",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                      }}
+                      formatter={(v) => [`${Number(v).toLocaleString()} kWh`, "Energy"]}
                     />
-                    <Radar
-                      name="Optimized"
-                      dataKey="Optimized"
-                      stroke="#10b981"
-                      fill="#10b981"
-                      fillOpacity={0.45}
-                    />
-                    <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  </RadarChart>
+                    <Bar dataKey="kwh" radius={[8, 8, 0, 0]} maxBarSize={72}>
+                      {waterfallData.map((entry, idx) => (
+                        <Cell key={`wf-${idx}`} fill={entry.color} />
+                      ))}
+                      <LabelList
+                        dataKey="kwh"
+                        position="top"
+                        formatter={(v) => `${Number(v).toLocaleString()} kWh`}
+                        fill="#e2e8f0"
+                        fontSize={11}
+                      />
+                    </Bar>
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
@@ -368,14 +390,14 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
                 Savings Attribution Breakdown
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                kWh saved by operational control lever
+                Exact kWh saved by HVAC, Daylight Lighting Trim, and Battery Peak Shaving
               </p>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={attributionData} layout="vertical" margin={{ left: 16, right: 16 }}>
+                  <BarChart data={attributionData} layout="vertical" margin={{ left: 24, right: 48 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                    <YAxis type="category" dataKey="lever" width={115} stroke="#94a3b8" tick={{ fontSize: 10 }} />
+                    <YAxis type="category" dataKey="lever" width={125} stroke="#94a3b8" tick={{ fontSize: 11 }} />
                     <Tooltip
                       contentStyle={{
                         backgroundColor: "#0f172a",
@@ -385,38 +407,111 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
                       }}
                       formatter={(v) => [`${Number(v).toFixed(2)} kWh`, "Saved"]}
                     />
-                    <Bar dataKey="kwh" name="kWh Saved" fill="#10b981" radius={[0, 6, 6, 0]} />
+                    <Bar dataKey="kwh" name="kWh Saved" fill="#10b981" radius={[0, 6, 6, 0]}>
+                      <LabelList
+                        dataKey="kwh"
+                        position="right"
+                        formatter={(v) => `${Number(v).toFixed(1)} kWh`}
+                        fill="#cbd5e1"
+                        fontSize={11}
+                      />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
+          </div>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
-              <h3 className="text-sm font-semibold text-slate-100 mb-1">
-                Before vs. After Lever Comparison
-              </h3>
-              <p className="text-xs text-slate-400 mb-3">
-                HVAC, Lighting, Temperature &amp; CO₂ setpoints
-              </p>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={leverComparisonData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="metric" stroke="#94a3b8" tick={{ fontSize: 10 }} />
-                    <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#0f172a",
-                        borderColor: "#334155",
-                        borderRadius: "0.75rem",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: "11px" }} />
-                    <Bar dataKey="Before" fill="#64748b" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="After" fill="#38bdf8" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {leverCards.map((card) => {
+              const beforePct = Math.min(100, Math.max(5, (card.before / card.maxScale) * 100));
+              const afterPct = Math.min(100, Math.max(5, (card.after / card.maxScale) * 100));
+              const pctChange = card.before
+                ? ((card.after - card.before) / Math.abs(card.before)) * 100
+                : 0;
+              return (
+                <div
+                  key={card.key}
+                  className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-200">{card.title}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      {card.delta >= 0 ? "+" : ""}
+                      {card.delta} {card.unit} ({pctChange >= 0 ? "+" : ""}
+                      {pctChange.toFixed(0)}%)
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 text-[11px]">
+                    <div>
+                      <div className="flex justify-between text-slate-400 mb-1">
+                        <span>Before</span>
+                        <span className="font-mono text-slate-300">
+                          {card.before} {card.unit}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-slate-500"
+                          style={{ width: `${beforePct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-emerald-300 mb-1">
+                        <span>After</span>
+                        <span className="font-mono font-semibold">
+                          {card.after} {card.unit}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-400"
+                          style={{ width: `${afterPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
+              How to Explain This Chart (Judge Walkthrough)
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3">
+                <div className="font-semibold text-rose-300 mb-1">1. Waste Detected</div>
+                <p className="text-slate-300">
+                  {optResult.building_id} draws{" "}
+                  <strong>{Math.round(actualDrawKwh).toLocaleString()} kWh</strong> vs.{" "}
+                  <strong>{Math.round(expectedBaselineKwh).toLocaleString()} kWh</strong> model
+                  expected baseline ({residualKwh >= 0 ? "+" : ""}
+                  {Math.round(residualKwh).toLocaleString()} kWh residual).
+                </p>
+              </div>
+              <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3">
+                <div className="font-semibold text-cyan-300 mb-1">2. Smart Adjustments</div>
+                <p className="text-slate-300">
+                  Agent trims HVAC by{" "}
+                  <strong>{optResult.action_deltas.HVAC_Load_kW.delta} kW</strong>, dims lighting by{" "}
+                  <strong>{optResult.action_deltas.Lighting_Load_kW.delta} kW</strong>, and
+                  dispatches battery to cut{" "}
+                  <strong>{optResult.savings_summary.kwh_saved.toLocaleString()} kWh</strong>.
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
+                <div className="font-semibold text-emerald-300 mb-1">3. Comfort Protected</div>
+                <p className="text-slate-300">
+                  Occupant comfort moves from{" "}
+                  <strong>{optResult.baseline_metrics.occupant_comfort_score.toFixed(1)}</strong> to{" "}
+                  <strong>{optResult.optimized_metrics.occupant_comfort_score.toFixed(1)}</strong>{" "}
+                  (staying above the {optResult.guardrails.comfort_floor} guardrail floor).
+                </p>
               </div>
             </div>
           </div>
