@@ -118,21 +118,24 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
   const residualKwh = optResult?.anomaly_info?.Energy_Residual_kWh || 0;
   const expectedBaselineKwh = Math.max(0, Math.round((actualDrawKwh - residualKwh) * 100) / 100);
   const optimizedTargetKwh = optResult?.optimized_metrics?.grid_energy_kwh || 0;
+  const hvacSavedKwh = optResult?.savings_breakdown?.hvac_reduction_kwh || 0;
+  const lightingSavedKwh = optResult?.savings_breakdown?.lighting_reduction_kwh || 0;
+  const afterTrimKwh = Math.max(0, Math.round(actualDrawKwh - hvacSavedKwh - lightingSavedKwh));
 
   const waterfallData = optResult
     ? [
         {
-          stage: "Current Actual Draw",
+          stage: "Current Baseline Draw",
           kwh: Math.round(actualDrawKwh),
-          color: residualKwh > 0 ? "#ef4444" : "#f59e0b",
+          color: "#ef4444",
         },
         {
-          stage: "Model Expected Baseline",
-          kwh: Math.round(expectedBaselineKwh),
+          stage: "After HVAC & Lighting Trim",
+          kwh: afterTrimKwh,
           color: "#60a5fa",
         },
         {
-          stage: "Agent Optimized Target",
+          stage: "Final Optimized Target with Battery",
           kwh: Math.round(optimizedTargetKwh),
           color: "#10b981",
         },
@@ -349,10 +352,10 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
               <h3 className="text-sm font-semibold text-slate-100 mb-1">
-                Actual vs. Expected vs. Optimized Energy Waterfall
+                3-Step Energy Drop (kWh)
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                Side-by-side drop from Current Actual Draw → Model Expected Baseline → Agent Optimized Target
+                Current Baseline Draw → After HVAC &amp; Lighting Trim → Final Optimized Target with Battery
               </p>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">

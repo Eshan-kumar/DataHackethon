@@ -131,6 +131,7 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
             "Building_ID": str(r["Building_ID"]),
             "Building_Type": str(r["Building_Type"]),
             "Occupancy_Rate_Percent": round(float(r["Occupancy_Rate_Percent"]), 2),
+            "HVAC_Load_kW": round(float(r["HVAC_Load_kW"]), 2),
             "HVAC_Intensity_kW_m2": round(float(r["HVAC_Intensity_kW_m2"]), 4),
             "Grid_Energy_Consumption_kWh": round(float(r["Grid_Energy_Consumption_kWh"]), 2),
             "is_anomaly": bool(r["is_anomaly"]),
@@ -148,6 +149,7 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         for _, r in quad_df.iterrows()
     ]
     median_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].median()), 4)
+    p95_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].quantile(0.95)), 4)
     p96_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].quantile(0.96)), 4)
 
     # Top 8 feature importances from energy_model (supports both tree and linear models)
@@ -235,6 +237,57 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         "estimated_co2_tons_saved": round((est_kwh * 0.42) / 1000.0, 2),
     }
 
+    # Building Type breakdown: Expected vs Actual Energy
+    bt_grouped = (
+        enriched.groupby("Building_Type", dropna=False)
+        .agg(
+            count=("Building_ID", "count"),
+            expected_kwh=("Predicted_Grid_kWh", "mean"),
+            actual_kwh=("Grid_Energy_Consumption_kWh", "mean"),
+        )
+        .reset_index()
+    )
+    building_type_breakdown = [
+        {
+            "building_type": str(r["Building_Type"]),
+            "count": int(r["count"]),
+            "expected_kwh": round(float(r["expected_kwh"]), 0),
+            "actual_kwh": round(float(r["actual_kwh"]), 0),
+        }
+        for _, r in bt_grouped.iterrows()
+    ]
+
+    # 4-bracket Portfolio Grid Consumption Tiers
+    grid_vals = enriched["Grid_Energy_Consumption_kWh"]
+    tier_defs = [
+        ("0–5,000 kWh Efficient", grid_vals < 5000),
+        ("5,000–10,000 kWh Standard", (grid_vals >= 5000) & (grid_vals < 10000)),
+        ("10,000–15,000 kWh Elevated", (grid_vals >= 10000) & (grid_vals < 15000)),
+        ("15,000+ kWh Excessive Waste", grid_vals >= 15000),
+    ]
+    consumption_tiers = [
+        {
+            "tier": label,
+            "count": int(mask.sum()),
+            "commercial_count": int((mask & (enriched["Building_Type"] == "Commercial")).sum()),
+            "institutional_count": int((mask & (enriched["Building_Type"] == "Institutional")).sum()),
+        }
+        for label, mask in tier_defs
+    ]
+
+    # Equipment safety check across flagged buildings
+    flagged_all = enriched[enriched["is_anomaly"]]
+    needs_insp_mask = (
+        (flagged_all["Sensor_Health_Index"] < 60.0)
+        | (flagged_all["Equipment_Failure_Risk"] > 0.7)
+    )
+    needs_inspection = int(needs_insp_mask.sum())
+    ready_auto = int(len(flagged_all) - needs_inspection)
+    safety_check = [
+        {"status": "Approved for Auto-Control", "count": ready_auto},
+        {"status": "Held for Technician Inspection", "count": needs_inspection},
+    ]
+
     # Pick a clean anomalous Commercial building (Sensor_Health_Index >= 60) as Tab 3 default
     clean_comm_anom = enriched[
         enriched["is_anomaly"]
@@ -260,9 +313,13 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         "lifecycle_breakdown": lifecycle_breakdown,
         "waste_quadrant": waste_quadrant,
         "median_hvac_intensity": median_hvac_intensity,
+        "p95_hvac_intensity": p95_hvac_intensity,
         "p96_hvac_intensity": p96_hvac_intensity,
         "feature_importance": feature_importance,
         "anomaly_breakdown": anomaly_breakdown,
+        "building_type_breakdown": building_type_breakdown,
+        "consumption_tiers": consumption_tiers,
+        "safety_check": safety_check,
         "portfolio_savings_potential": portfolio_savings_potential,
         "sensor_scatter": sensor_scatter,
         "default_agent_building_id": default_agent_building_id,

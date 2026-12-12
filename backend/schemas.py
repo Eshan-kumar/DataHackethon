@@ -44,9 +44,13 @@ class OverviewMetricsResponse(BaseModel):
     lifecycle_breakdown: list[dict[str, Any]]
     waste_quadrant: list[dict[str, Any]]
     median_hvac_intensity: float
+    p95_hvac_intensity: float
     p96_hvac_intensity: float
     feature_importance: list[dict[str, Any]]
     anomaly_breakdown: list[dict[str, Any]]
+    building_type_breakdown: list[dict[str, Any]]
+    consumption_tiers: list[dict[str, Any]]
+    safety_check: list[dict[str, Any]]
     portfolio_savings_potential: dict[str, Any]
     sensor_scatter: list[dict[str, Any]]
     default_agent_building_id: str

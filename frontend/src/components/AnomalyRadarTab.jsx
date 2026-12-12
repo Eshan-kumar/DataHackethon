@@ -4,18 +4,44 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
-  ReferenceLine,
+  Cell,
+  Label,
+  LabelList,
   ResponsiveContainer,
-  Scatter,
-  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { fetchBuildings, uploadBuildingsCsv } from "../api";
+import JudgeChartCard from "./JudgeChartCard";
 
 const PAGE_SIZE = 20;
+
+const PLAIN_ENGLISH_REASONS = {
+  "Excess Grid Energy / Phantom Load": "Excess Grid Draw / Phantom Load",
+  "High HVAC at Low Occupancy": "High HVAC in Low-Occupancy Building",
+  "Lighting Waste Despite High Daylight": "Lights On Despite High Daylight",
+  "Degraded Sensor Health": "Degraded Sensor Health",
+  "Elevated Equipment Failure Risk": "High Equipment Failure Risk",
+  "Elevated CO2 / Poor Ventilation": "High Indoor CO2 / Poor Ventilation",
+  "Multivariate Operational Anomaly": "Unusual Combined Equipment Load",
+};
+
+function toPlainReason(tag) {
+  return PLAIN_ENGLISH_REASONS[tag] || tag;
+}
+
+function CountTooltip({ active, payload, label }) {
+  if (!active || !payload || !payload.length) return null;
+  return (
+    <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-lg">
+      <div className="font-semibold text-slate-100 mb-1">{label}</div>
+      <div className="text-slate-300 tabular-nums">
+        Number of Flagged Buildings: {Number(payload[0].value).toLocaleString()}
+      </div>
+    </div>
+  );
+}
 
 export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, onDataUpdated }) {
   const [buildingType, setBuildingType] = useState("");
@@ -80,98 +106,120 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
   };
 
   const totalPages = Math.max(1, Math.ceil(data.total_matching / PAGE_SIZE));
-  const sensorScatter = overview?.sensor_scatter || [];
-  const healthySensors = sensorScatter.filter((s) => s.Sensor_Health_Index >= 60);
-  const degradedSensors = sensorScatter.filter((s) => s.Sensor_Health_Index < 60);
+
+  const plainReasonsData = (overview?.anomaly_breakdown || []).map((item) => ({
+    label: toPlainReason(item.category),
+    count: item.count,
+  }));
+
+  const safetyCheckData = overview?.safety_check || [];
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-sm font-semibold text-slate-100">
-              Anomaly Root-Cause Distribution
-            </h2>
-            <p className="text-xs text-slate-400">
-              Exact counts of each waste &amp; fault category flagged across the portfolio
-            </p>
-          </div>
-          <div className="h-56">
+        <JudgeChartCard
+          title="Top Reasons Buildings Are Flagged"
+          takeaway="Each bar counts how many buildings exhibit a specific waste pattern or sensor issue, ranked from most common to least."
+          ariaLabel="Horizontal bar chart of top plain-English reasons buildings are flagged"
+        >
+          <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={overview?.anomaly_breakdown || []}
+                data={plainReasonsData}
                 layout="vertical"
-                margin={{ top: 4, right: 20, bottom: 4, left: 20 }}
+                margin={{ top: 8, right: 56, bottom: 20, left: 20 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }}>
+                  <Label
+                    value="Number of Flagged Buildings"
+                    position="insideBottom"
+                    offset={-12}
+                    fill="#94a3b8"
+                    fontSize={11}
+                  />
+                </XAxis>
                 <YAxis
                   type="category"
-                  dataKey="category"
-                  width={175}
+                  dataKey="label"
+                  width={220}
                   stroke="#94a3b8"
                   tick={{ fontSize: 10 }}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
-                />
-                <Bar dataKey="count" name="Flagged Buildings" fill="#f59e0b" radius={[0, 6, 6, 0]} />
+                <Tooltip content={<CountTooltip />} />
+                <Bar
+                  dataKey="count"
+                  name="Number of Flagged Buildings"
+                  fill="#f59e0b"
+                  radius={[0, 6, 6, 0]}
+                >
+                  <LabelList
+                    dataKey="count"
+                    position="right"
+                    formatter={(v) => Number(v).toLocaleString()}
+                    fill="#e2e8f0"
+                    fontSize={11}
+                  />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </JudgeChartCard>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-sm font-semibold text-slate-100">
-              Sensor Health vs. Equipment Failure Risk
-            </h2>
-            <p className="text-xs text-slate-400">
-              Facilities below 60 Sensor Health or &gt;0.7 Failure Risk block automated BMS write-back
-            </p>
-          </div>
-          <div className="h-56">
+        <JudgeChartCard
+          title="Automation Readiness Check"
+          takeaway="Flagged buildings with healthy sensors are approved for automated optimization; degraded hardware is held for technician inspection."
+          ariaLabel="Horizontal bar chart comparing flagged buildings approved for auto-control versus held for technician inspection"
+        >
+          <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
+              <BarChart
+                data={safetyCheckData}
+                layout="vertical"
+                margin={{ top: 16, right: 90, bottom: 20, left: 20 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis
-                  type="number"
-                  dataKey="Sensor_Health_Index"
-                  name="Sensor Health"
-                  domain={[0, 100]}
-                  stroke="#94a3b8"
-                  tick={{ fontSize: 11 }}
-                />
+                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }}>
+                  <Label
+                    value="Number of Flagged Buildings"
+                    position="insideBottom"
+                    offset={-12}
+                    fill="#94a3b8"
+                    fontSize={11}
+                  />
+                </XAxis>
                 <YAxis
-                  type="number"
-                  dataKey="Equipment_Failure_Risk"
-                  name="Failure Risk"
+                  type="category"
+                  dataKey="status"
+                  width={185}
                   stroke="#94a3b8"
                   tick={{ fontSize: 11 }}
                 />
-                <ReferenceLine x={60} stroke="#ef4444" strokeDasharray="4 4" />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Scatter name="Trusted Sensors (>=60)" data={healthySensors} fill="#10b981" fillOpacity={0.6} />
-                <Scatter name="Degraded Hardware (<60)" data={degradedSensors} fill="#ef4444" fillOpacity={0.9} />
-              </ScatterChart>
+                <Tooltip content={<CountTooltip />} />
+                <Bar
+                  dataKey="count"
+                  name="Flagged Buildings"
+                  radius={[0, 8, 8, 0]}
+                  barSize={36}
+                >
+                  {safetyCheckData.map((entry, idx) => (
+                    <Cell
+                      key={`safe-${idx}`}
+                      fill={entry.status.includes("Inspection") || entry.status.includes("Held") ? "#ef4444" : "#10b981"}
+                    />
+                  ))}
+                  <LabelList
+                    dataKey="count"
+                    position="right"
+                    formatter={(v) => `${Number(v).toLocaleString()} buildings`}
+                    fill="#e2e8f0"
+                    fontSize={11}
+                  />
+                </Bar>
+              </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </JudgeChartCard>
       </div>
 
       <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-wrap items-center justify-between gap-4">
@@ -259,55 +307,51 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Building ID</th>
-                <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4">Lifecycle</th>
-                <th className="py-3 px-4">Occupancy</th>
-                <th className="py-3 px-4">Actual / Pred kWh</th>
-                <th className="py-3 px-4">Estimated Waste</th>
-                <th className="py-3 px-4">Sensor / Risk</th>
-                <th className="py-3 px-4">Anomaly Tags</th>
+                <th className="py-3 px-4">Building ID &amp; Type</th>
+                <th className="py-3 px-4">Occupancy %</th>
+                <th className="py-3 px-4">Actual vs. Expected Energy</th>
+                <th className="py-3 px-4">Estimated Waste (+kWh)</th>
+                <th className="py-3 px-4">Plain-English Issue</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-400">
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
                     Loading buildings...
                   </td>
                 </tr>
               ) : data.buildings.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-400">
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
                     No matching buildings found.
                   </td>
                 </tr>
               ) : (
                 data.buildings.map((row) => {
-                  const sensorBad = row.Sensor_Health_Index < 60;
-                  const riskHigh =
-                    (row.Equipment_Failure_Risk <= 1 && row.Equipment_Failure_Risk > 0.7) ||
-                    row.Equipment_Failure_Risk > 70;
                   const wasteKwh = Number(row.Energy_Residual_kWh || 0);
                   return (
                     <tr key={row.Building_ID} className="hover:bg-slate-800/40 transition">
-                      <td className="py-3 px-4 font-semibold text-slate-100">{row.Building_ID}</td>
-                      <td className="py-3 px-4 text-slate-300">{row.Building_Type}</td>
-                      <td className="py-3 px-4 text-slate-400">{row.Lifecycle_Stage}</td>
-                      <td className="py-3 px-4 text-slate-300">
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-100">{row.Building_ID}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {row.Building_Type} · {row.Lifecycle_Stage}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-300 tabular-nums">
                         {Number(row.Occupancy_Rate_Percent).toFixed(1)}%
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 tabular-nums">
                         <span className="text-slate-100 font-medium">
-                          {Number(row.Grid_Energy_Consumption_kWh).toLocaleString()}
+                          {Number(row.Grid_Energy_Consumption_kWh).toLocaleString()} kWh
                         </span>
-                        <span className="text-slate-500">
+                        <span className="text-slate-400">
                           {" "}
-                          / {Number(row.Predicted_Grid_kWh).toLocaleString()}
+                          vs. {Number(row.Predicted_Grid_kWh).toLocaleString()} kWh
                         </span>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 tabular-nums">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             wasteKwh > 1000
@@ -322,28 +366,19 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className={sensorBad ? "text-rose-400 font-medium" : "text-emerald-400"}>
-                          {Number(row.Sensor_Health_Index).toFixed(1)}
-                        </span>
-                        <span className="text-slate-500"> / </span>
-                        <span className={riskHigh ? "text-rose-400 font-medium" : "text-slate-300"}>
-                          {Number(row.Equipment_Failure_Risk).toFixed(2)}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
+                        <div className="flex flex-wrap gap-1 max-w-md">
                           {row.is_anomaly && row.anomaly_tags?.length > 0 ? (
                             row.anomaly_tags.map((tag) => (
                               <span
                                 key={tag}
                                 className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30"
                               >
-                                {tag}
+                                {toPlainReason(tag)}
                               </span>
                             ))
                           ) : (
                             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                              Normal
+                              Operating Normally
                             </span>
                           )}
                         </div>

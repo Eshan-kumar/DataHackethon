@@ -1,9 +1,10 @@
-import { Activity, Building2, Gauge, Leaf, Zap } from "lucide-react";
+import { AlertTriangle, Building2, Leaf, Zap } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  Label,
   LabelList,
   Legend,
   ReferenceArea,
@@ -15,25 +16,51 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import JudgeChartCard from "./JudgeChartCard";
 
-const DRIVER_COLORS = [
-  "#10b981",
-  "#14b8a6",
-  "#06b6d4",
-  "#0ea5e9",
-  "#38bdf8",
-  "#22d3ee",
-  "#34d399",
-  "#6ee7b7",
-];
+const TIER_COLORS = ["#10b981", "#38bdf8", "#f59e0b", "#ef4444"];
 
-const TYPE_COLORS = {
-  Commercial: "#10b981",
-  Institutional: "#f59e0b",
-  Residential: "#38bdf8",
-  Industrial: "#a855f7",
-  "Mixed-Use": "#ec4899",
-};
+function HvacTooltip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const pt = payload[0]?.payload;
+  if (!pt) return null;
+  return (
+    <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-lg">
+      <div className="font-semibold text-slate-100 mb-1">
+        {pt.Building_ID} · {pt.Building_Type}
+      </div>
+      <div className="text-slate-300 tabular-nums">
+        Occupancy: {Number(pt.Occupancy_Rate_Percent).toFixed(1)}%
+      </div>
+      <div className="text-slate-300 tabular-nums">
+        HVAC Load: {Number(pt.HVAC_Load_kW).toLocaleString()} kW
+      </div>
+      <div className="text-slate-300 tabular-nums">
+        Grid Energy: {Number(pt.Grid_Energy_Consumption_kWh).toLocaleString()} kWh
+      </div>
+    </div>
+  );
+}
+
+function TierTooltip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const pt = payload[0]?.payload;
+  if (!pt) return null;
+  return (
+    <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-lg">
+      <div className="font-semibold text-slate-100 mb-1">{pt.tier}</div>
+      <div className="text-slate-200 tabular-nums font-medium">
+        Total Facilities: {Number(pt.count).toLocaleString()}
+      </div>
+      <div className="text-emerald-300 tabular-nums">
+        Commercial: {Number(pt.commercial_count || 0).toLocaleString()}
+      </div>
+      <div className="text-amber-300 tabular-nums">
+        Institutional: {Number(pt.institutional_count || 0).toLocaleString()}
+      </div>
+    </div>
+  );
+}
 
 export default function OverviewTab({ overview, health }) {
   if (!overview) {
@@ -44,58 +71,48 @@ export default function OverviewTab({ overview, health }) {
     );
   }
 
-  const energyMetrics = overview.model_metrics?.Grid_Energy_Consumption_kWh || {};
-  const comfortMetrics = overview.model_metrics?.Occupant_Comfort_Score || {};
   const counts = health?.building_counts || {};
   const savingsPot = overview.portfolio_savings_potential || {};
-
-  const scatterGroups = Object.keys(TYPE_COLORS).map((bType) => ({
-    name: bType,
-    color: TYPE_COLORS[bType],
-    data: (overview.actual_vs_predicted || []).filter((p) => p.building_type === bType),
-  }));
-
-  const normalQuad = (overview.waste_quadrant || []).filter((p) => !p.is_anomaly);
-  const anomQuad = (overview.waste_quadrant || []).filter((p) => p.is_anomaly);
-  const medianIntensity = overview.median_hvac_intensity || 0.012;
-  const p96Intensity = overview.p96_hvac_intensity || 0.13;
-  const anomalyCoveragePct = overview.total_buildings
+  const commercialInstitutionalTotal =
+    (counts.commercial || 0) + (counts.institutional || 0);
+  const anomalyRatePct = overview.total_buildings
     ? (overview.total_anomalies / overview.total_buildings) * 100
     : 0;
 
+  const quadPoints = overview.waste_quadrant || [];
+  const wastePoints = quadPoints.filter(
+    (p) => p.is_anomaly || (p.Occupancy_Rate_Percent < 40 && p.HVAC_Load_kW > 350)
+  );
+  const normalPoints = quadPoints.filter(
+    (p) => !p.is_anomaly && !(p.Occupancy_Rate_Percent < 40 && p.HVAC_Load_kW > 350)
+  );
+
   const kpis = [
     {
-      label: "Total Facilities Monitored",
+      label: "Total Buildings Monitored",
       value: overview.total_buildings.toLocaleString(),
-      sub: `${(counts.commercial || 0).toLocaleString()} Commercial · ${(counts.institutional || 0).toLocaleString()} Institutional`,
+      sub: `Portfolio grid draw: ${(overview.total_grid_energy_kwh / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
       icon: Building2,
       accent: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
     },
     {
-      label: "Forecasting Precision (100 - wMAPE)",
-      value: energyMetrics.precision_pct !== undefined ? `${energyMetrics.precision_pct.toFixed(1)}%` : "—",
-      sub: `Model: ${energyMetrics.best_model || "Surrogate"} · MAE: ${energyMetrics.mae !== undefined ? energyMetrics.mae.toFixed(0) : "—"} kWh`,
-      icon: Activity,
+      label: "Commercial & Institutional Focus",
+      value: commercialInstitutionalTotal.toLocaleString(),
+      sub: `${(counts.commercial || 0).toLocaleString()} Commercial · ${(counts.institutional || 0).toLocaleString()} Institutional`,
+      icon: Zap,
       accent: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
     },
     {
-      label: "Anomaly Detection Coverage",
-      value: `${anomalyCoveragePct.toFixed(1)}%`,
+      label: "Anomaly Detection Rate",
+      value: `${anomalyRatePct.toFixed(1)}%`,
       sub: `${overview.total_anomalies.toLocaleString()} flagged (${overview.commercial_anomalies} Commercial, ${overview.institutional_anomalies} Institutional)`,
-      icon: Gauge,
+      icon: AlertTriangle,
       accent: "text-amber-400 bg-amber-500/10 border-amber-500/20",
-    },
-    {
-      label: "Avg Comfort & Grid Energy",
-      value: `${overview.avg_occupant_comfort_score.toFixed(1)} / 100`,
-      sub: `Total Grid: ${(overview.total_grid_energy_kwh / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
-      icon: Zap,
-      accent: "text-violet-400 bg-violet-500/10 border-violet-500/20",
     },
     {
       label: "Portfolio Savings Potential",
       value: `${(savingsPot.estimated_mwh_saved || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
-      sub: `${(savingsPot.estimated_co2_tons_saved || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} tons CO₂ across ${savingsPot.flagged_ci_count || 0} flagged C&I sites`,
+      sub: `${(savingsPot.estimated_co2_tons_saved || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} tons CO₂ across ${savingsPot.flagged_ci_count || 0} C&I sites`,
       icon: Leaf,
       accent: "text-emerald-400 bg-emerald-500/15 border-emerald-500/30",
     },
@@ -103,244 +120,159 @@ export default function OverviewTab({ overview, health }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
             <div
               key={kpi.label}
-              className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 shadow-lg"
+              className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg"
             >
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   {kpi.label}
                 </span>
-                <div className={`p-1.5 rounded-xl border ${kpi.accent}`}>
+                <div className={`p-2 rounded-xl border ${kpi.accent}`}>
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
-              <div className="text-xl font-bold text-slate-100">{kpi.value}</div>
-              <p className="text-[11px] text-slate-400 mt-1">{kpi.sub}</p>
+              <div className="text-2xl font-bold text-slate-100">{kpi.value}</div>
+              <p className="text-xs text-slate-400 mt-1.5">{kpi.sub}</p>
             </div>
           );
         })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Occupancy vs. HVAC Intensity Quadrant
-            </h2>
-            <p className="text-xs text-amber-300/90 mt-0.5">
-              Key Takeaway: Top-left quadrant (&lt;40% occupancy, above-median HVAC intensity) isolates prime Phantom Load waste targets.
-            </p>
-          </div>
-          <div className="h-72">
+        <JudgeChartCard
+          title="Where HVAC Power Is Wasted: Occupancy vs. HVAC Load"
+          takeaway="Red points in the top-left are running heavy HVAC (>350 kW) while less than 40% occupied—prime targets for automated setback."
+          ariaLabel="Scatter chart of Building Occupancy percent versus raw HVAC Load in kW"
+        >
+          <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: 4 }}>
+              <ScatterChart margin={{ top: 16, right: 16, bottom: 24, left: 12 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis
                   type="number"
                   dataKey="Occupancy_Rate_Percent"
-                  name="Occupancy (%)"
+                  name="Building Occupancy (%)"
                   domain={[0, 100]}
+                  unit="%"
                   stroke="#94a3b8"
                   tick={{ fontSize: 11 }}
-                />
+                >
+                  <Label
+                    value="Building Occupancy (%)"
+                    position="insideBottom"
+                    offset={-14}
+                    fill="#94a3b8"
+                    fontSize={11}
+                  />
+                </XAxis>
                 <YAxis
                   type="number"
-                  dataKey="HVAC_Intensity_kW_m2"
-                  name="HVAC Intensity (kW/m²)"
-                  domain={[0, p96Intensity]}
+                  dataKey="HVAC_Load_kW"
+                  name="HVAC Load (kW)"
+                  domain={[0, 650]}
                   allowDataOverflow={true}
                   stroke="#94a3b8"
                   tick={{ fontSize: 11 }}
-                />
+                >
+                  <Label
+                    value="HVAC Load (kW)"
+                    angle={-90}
+                    position="insideLeft"
+                    offset={4}
+                    style={{ textAnchor: "middle" }}
+                    fill="#94a3b8"
+                    fontSize={11}
+                  />
+                </YAxis>
                 <ReferenceArea
                   x1={0}
                   x2={40}
-                  y1={medianIntensity}
-                  y2={p96Intensity}
+                  y1={350}
+                  y2={650}
                   fill="#ef4444"
-                  fillOpacity={0.12}
+                  fillOpacity={0.14}
                   stroke="#f59e0b"
-                  strokeOpacity={0.3}
-                />
+                  strokeOpacity={0.4}
+                >
+                  <Label
+                    value="Unoccupied HVAC Waste Zone"
+                    position="insideTopLeft"
+                    fill="#fca5a5"
+                    fontSize={10}
+                  />
+                </ReferenceArea>
                 <ReferenceLine x={40} stroke="#f59e0b" strokeDasharray="4 4" />
-                <ReferenceLine y={medianIntensity} stroke="#f59e0b" strokeDasharray="4 4" />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
+                <ReferenceLine y={350} stroke="#f59e0b" strokeDasharray="4 4" />
+                <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<HvacTooltip />} />
+                <Legend verticalAlign="top" wrapperStyle={{ fontSize: "12px" }} />
+                <Scatter
+                  name="Normal Operation"
+                  data={normalPoints}
+                  fill="#10b981"
+                  fillOpacity={0.65}
                 />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Scatter name="Normal Operation" data={normalQuad} fill="#10b981" fillOpacity={0.55} />
-                <Scatter name="Flagged Anomaly" data={anomQuad} fill="#ef4444" fillOpacity={0.9} />
+                <Scatter
+                  name="High HVAC Waste / Flagged"
+                  data={wastePoints}
+                  fill="#ef4444"
+                  fillOpacity={0.9}
+                />
               </ScatterChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </JudgeChartCard>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Top Drivers of Grid Energy Consumption (LightGBM)
-            </h2>
-            <p className="text-xs text-cyan-300/90 mt-0.5">
-              Key Takeaway: Controllable HVAC, lighting, and occupancy-normalized loads dominate energy variance without target leakage.
-            </p>
-          </div>
-          <div className="h-72">
+        <JudgeChartCard
+          title="Portfolio Grid Consumption Tiers (9,400 Facilities)"
+          takeaway="Over 2,300 facilities draw >15,000 kWh—isolating the top tail where demand-controlled HVAC and daylight dimming deliver immediate carbon cuts."
+          ariaLabel="Bar chart grouping 9,400 facilities into 4 grid energy consumption tiers"
+        >
+          <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={overview.feature_importance || []}
-                layout="vertical"
-                margin={{ top: 8, right: 44, bottom: 8, left: 24 }}
+                data={overview.consumption_tiers || []}
+                margin={{ top: 24, right: 16, bottom: 24, left: 16 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} unit="%" />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={135}
+                <XAxis
+                  dataKey="tier"
                   stroke="#94a3b8"
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 10 }}
+                  interval={0}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
-                  formatter={(v) => [`${Number(v).toFixed(2)}%`, "Importance Share"]}
-                />
-                <Bar dataKey="importance" name="Importance (%)" radius={[0, 6, 6, 0]}>
-                  {(overview.feature_importance || []).map((_, idx) => (
-                    <Cell key={`driver-${idx}`} fill={DRIVER_COLORS[idx % DRIVER_COLORS.length]} />
+                <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }}>
+                  <Label
+                    value="Number of Facilities"
+                    angle={-90}
+                    position="insideLeft"
+                    offset={0}
+                    style={{ textAnchor: "middle" }}
+                    fill="#94a3b8"
+                    fontSize={11}
+                  />
+                </YAxis>
+                <Tooltip content={<TierTooltip />} />
+                <Bar dataKey="count" name="Facilities" radius={[8, 8, 0, 0]} maxBarSize={72}>
+                  {(overview.consumption_tiers || []).map((_, idx) => (
+                    <Cell key={`tier-${idx}`} fill={TIER_COLORS[idx % TIER_COLORS.length]} />
                   ))}
                   <LabelList
-                    dataKey="importance"
-                    position="right"
-                    formatter={(v) => `${Number(v).toFixed(1)}%`}
-                    fill="#cbd5e1"
+                    dataKey="count"
+                    position="top"
+                    formatter={(v) => Number(v).toLocaleString()}
+                    fill="#e2e8f0"
                     fontSize={11}
                   />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Actual vs. Predicted Grid Energy (kWh) Parity Plot
-            </h2>
-            <p className="text-xs text-emerald-300/90 mt-0.5">
-              Key Takeaway: Surrogate predictions track actual facility load across Commercial &amp; Institutional buildings to isolate residuals.
-            </p>
-          </div>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis
-                  type="number"
-                  dataKey="predicted_kwh"
-                  name="Predicted kWh"
-                  stroke="#94a3b8"
-                  tick={{ fontSize: 11 }}
-                />
-                <YAxis
-                  type="number"
-                  dataKey="actual_kwh"
-                  name="Actual kWh"
-                  stroke="#94a3b8"
-                  tick={{ fontSize: 11 }}
-                />
-                <Tooltip
-                  cursor={{ strokeDasharray: "3 3" }}
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
-                  formatter={(value, name) => [`${Number(value).toLocaleString()} kWh`, name]}
-                />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                {scatterGroups.map(
-                  (grp) =>
-                    grp.data.length > 0 && (
-                      <Scatter
-                        key={grp.name}
-                        name={grp.name}
-                        data={grp.data}
-                        fill={grp.color}
-                        fillOpacity={grp.name === "Commercial" || grp.name === "Institutional" ? 0.9 : 0.45}
-                      />
-                    )
-                )}
-              </ScatterChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Grid Energy &amp; Comfort by Lifecycle Stage
-            </h2>
-            <p className="text-xs text-violet-300/90 mt-0.5">
-              Key Takeaway: Older and retrofit-stage facilities exhibit elevated baseloads, making them high-ROI optimization candidates.
-            </p>
-          </div>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={overview.lifecycle_breakdown || []}
-                margin={{ top: 10, right: 16, bottom: 10, left: 8 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="lifecycle_stage" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="left" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="right" orientation="right" stroke="#f59e0b" tick={{ fontSize: 11 }} domain={[0, 100]} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "0.75rem",
-                    fontSize: "12px",
-                    color: "#f1f5f9",
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Bar
-                  yAxisId="left"
-                  dataKey="avg_grid_energy_kwh"
-                  name="Avg Grid Energy (kWh)"
-                  fill="#10b981"
-                  radius={[6, 6, 0, 0]}
-                />
-                <Bar
-                  yAxisId="right"
-                  dataKey="avg_comfort_score"
-                  name="Avg Comfort Score"
-                  fill="#f59e0b"
-                  radius={[6, 6, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        </JudgeChartCard>
       </div>
     </div>
   );
