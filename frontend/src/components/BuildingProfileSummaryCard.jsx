@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Building2, Gauge, ShieldCheck, Zap } from "lucide-react";
+import { BmsCard } from "./MotionPrimitives";
 
 export default function BuildingProfileSummaryCard({ optResult }) {
   const [viewMode, setViewMode] = useState("after");
@@ -131,76 +132,83 @@ export default function BuildingProfileSummaryCard({ optResult }) {
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-5 shadow-lg">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <BmsCard className="space-y-4">
+      <div
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4"
+        style={{ borderColor: "var(--border)" }}
+      >
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h3 className="panel-title">
             Building Profile &amp; Operational State Summary ({f.Building_ID})
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
             Inspect locked facility attributes vs. agent-optimized operational telemetry
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 self-start">
+        <div className="pill-switch self-start">
           <button
             type="button"
             onClick={() => setViewMode("before")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-              !isAfter
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
+            className={!isAfter ? "active" : ""}
           >
             Before Optimization (Baseline Telemetry)
           </button>
           <button
             type="button"
             onClick={() => setViewMode("after")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-              isAfter
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
+            className={isAfter ? "active" : ""}
           >
             After Agent Optimization (Recommended State)
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {groups.map((grp) => {
           const Icon = grp.icon;
           return (
             <div
               key={grp.title}
-              className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5"
+              className="rounded-xl border p-3.5 space-y-2.5"
+              style={{
+                background: "var(--surface-inset)",
+                borderColor: "var(--border)",
+              }}
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200 border-b border-slate-800/80 pb-2">
-                <Icon className="w-3.5 h-3.5 text-emerald-400" />
+              <div
+                className="flex items-center gap-2 text-xs font-semibold border-b pb-2"
+                style={{ color: "var(--text-main)", borderColor: "var(--border)" }}
+              >
+                <Icon className="w-3.5 h-3.5" style={{ color: "var(--accent-text)" }} />
                 <span>{grp.title}</span>
               </div>
               <div className="space-y-1.5">
                 {grp.rows.map((row) => (
                   <div
                     key={row.label}
-                    className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs ${
+                    className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs border"
+                    style={
                       row.changed
-                        ? "border border-emerald-500/45 bg-emerald-500/10"
-                        : "border border-transparent"
-                    }`}
+                        ? {
+                            borderColor: "var(--secondary-border)",
+                            background: "var(--secondary-soft)",
+                          }
+                        : { borderColor: "transparent" }
+                    }
                   >
-                    <span className="text-slate-400">{row.label}</span>
-                    <div className="flex items-center gap-1.5 tabular-nums">
+                    <span style={{ color: "var(--text-muted)" }}>{row.label}</span>
+                    <div className="flex items-center gap-1.5 font-mono">
                       <span
-                        className={`font-medium ${
-                          row.changed ? "text-emerald-200" : "text-slate-100"
-                        }`}
+                        className="font-medium"
+                        style={{
+                          color: row.changed ? "var(--secondary-text)" : "var(--text-main)",
+                        }}
                       >
                         {row.value}
                       </span>
                       {row.changed && row.badge && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <span className="badge badge-sage !text-[10px] !py-0 !px-1.5">
                           {row.badge}
                         </span>
                       )}
@@ -212,6 +220,6 @@ export default function BuildingProfileSummaryCard({ optResult }) {
           );
         })}
       </div>
-    </div>
+    </BmsCard>
   );
 }

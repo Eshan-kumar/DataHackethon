@@ -14,6 +14,8 @@ import {
 } from "recharts";
 import { fetchBuildings, uploadBuildingsCsv } from "../api";
 import JudgeChartCard from "./JudgeChartCard";
+import { BmsCard } from "./MotionPrimitives";
+import { ECO_AXIS_COLOR, ECO_COLORS, ECO_GRID_COLOR, ECO_TOOLTIP_STYLE } from "../chartTheme";
 
 const PAGE_SIZE = 20;
 
@@ -34,9 +36,11 @@ function toPlainReason(tag) {
 function CountTooltip({ active, payload, label }) {
   if (!active || !payload || !payload.length) return null;
   return (
-    <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-lg">
-      <div className="font-semibold text-slate-100 mb-1">{label}</div>
-      <div className="text-slate-300 tabular-nums">
+    <div style={ECO_TOOLTIP_STYLE} className="p-3 border">
+      <div className="font-semibold mb-1" style={{ color: "var(--text-main)" }}>
+        {label}
+      </div>
+      <div className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
         Number of Flagged Buildings: {Number(payload[0].value).toLocaleString()}
       </div>
     </div>
@@ -115,8 +119,8 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
   const safetyCheckData = overview?.safety_check || [];
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <JudgeChartCard
           title="Top Reasons Buildings Are Flagged"
           takeaway="Each bar counts how many buildings exhibit a specific waste pattern or sensor issue, ranked from most common to least."
@@ -129,13 +133,13 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                 layout="vertical"
                 margin={{ top: 8, right: 56, bottom: 20, left: 20 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={ECO_GRID_COLOR} />
+                <XAxis type="number" stroke={ECO_AXIS_COLOR} tick={{ fontSize: 11 }}>
                   <Label
                     value="Number of Flagged Buildings"
                     position="insideBottom"
                     offset={-12}
-                    fill="#94a3b8"
+                    fill={ECO_AXIS_COLOR}
                     fontSize={11}
                   />
                 </XAxis>
@@ -143,21 +147,21 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                   type="category"
                   dataKey="label"
                   width={220}
-                  stroke="#94a3b8"
+                  stroke={ECO_AXIS_COLOR}
                   tick={{ fontSize: 10 }}
                 />
                 <Tooltip content={<CountTooltip />} />
                 <Bar
                   dataKey="count"
                   name="Number of Flagged Buildings"
-                  fill="#f59e0b"
+                  fill={ECO_COLORS.amber}
                   radius={[0, 6, 6, 0]}
                 >
                   <LabelList
                     dataKey="count"
                     position="right"
                     formatter={(v) => Number(v).toLocaleString()}
-                    fill="#e2e8f0"
+                    fill="var(--text-main)"
                     fontSize={11}
                   />
                 </Bar>
@@ -178,13 +182,13 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                 layout="vertical"
                 margin={{ top: 16, right: 90, bottom: 20, left: 20 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={ECO_GRID_COLOR} />
+                <XAxis type="number" stroke={ECO_AXIS_COLOR} tick={{ fontSize: 11 }}>
                   <Label
                     value="Number of Flagged Buildings"
                     position="insideBottom"
                     offset={-12}
-                    fill="#94a3b8"
+                    fill={ECO_AXIS_COLOR}
                     fontSize={11}
                   />
                 </XAxis>
@@ -192,7 +196,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                   type="category"
                   dataKey="status"
                   width={185}
-                  stroke="#94a3b8"
+                  stroke={ECO_AXIS_COLOR}
                   tick={{ fontSize: 11 }}
                 />
                 <Tooltip content={<CountTooltip />} />
@@ -205,14 +209,18 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                   {safetyCheckData.map((entry, idx) => (
                     <Cell
                       key={`safe-${idx}`}
-                      fill={entry.status.includes("Inspection") || entry.status.includes("Held") ? "#ef4444" : "#10b981"}
+                      fill={
+                        entry.status.includes("Inspection") || entry.status.includes("Held")
+                          ? ECO_COLORS.coral
+                          : ECO_COLORS.lime
+                      }
                     />
                   ))}
                   <LabelList
                     dataKey="count"
                     position="right"
                     formatter={(v) => `${Number(v).toLocaleString()} buildings`}
-                    fill="#e2e8f0"
+                    fill="var(--text-main)"
                     fontSize={11}
                   />
                 </Bar>
@@ -222,7 +230,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
         </JudgeChartCard>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-wrap items-center justify-between gap-4">
+      <BmsCard className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {[
             { label: "All Buildings", value: "" },
@@ -235,11 +243,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                 key={pill.label}
                 type="button"
                 onClick={() => setBuildingType(pill.value)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                  active
-                    ? "bg-emerald-500 text-slate-950 shadow-sm"
-                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                }`}
+                className={active ? "btn btn-primary" : "btn"}
               >
                 {pill.label}
               </button>
@@ -249,11 +253,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
           <button
             type="button"
             onClick={() => setOnlyAnomalies((prev) => !prev)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition cursor-pointer ${
-              onlyAnomalies
-                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                : "bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700"
-            }`}
+            className={`btn ${onlyAnomalies ? "btn-coral" : ""}`}
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             Anomalies Only
@@ -262,13 +262,16 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+              style={{ color: "var(--text-dim)" }}
+            />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Building_ID..."
-              className="pl-9 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              className="input !pl-9"
             />
           </div>
 
@@ -282,49 +285,49 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            className="btn"
           >
-            <Upload className="w-3.5 h-3.5 text-emerald-400" />
+            <Upload className="w-3.5 h-3.5" style={{ color: "var(--accent-text)" }} />
             Upload CSV
           </button>
         </div>
-      </div>
+      </BmsCard>
 
       {uploadStatus && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+        <div className="bms-card border-[var(--secondary-border)] text-xs" style={{ color: "var(--secondary-text)" }}>
           {uploadStatus}
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="bms-card border-[var(--coral-border)] text-xs" style={{ color: "var(--coral-text)" }}>
           {error}
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/75 overflow-hidden shadow-lg">
+      <BmsCard className="!p-0 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="eco-table">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Building ID &amp; Type</th>
-                <th className="py-3 px-4">Occupancy %</th>
-                <th className="py-3 px-4">Actual vs. Expected Energy</th>
-                <th className="py-3 px-4">Estimated Waste (+kWh)</th>
-                <th className="py-3 px-4">Plain-English Issue</th>
-                <th className="py-3 px-4 text-right">Action</th>
+              <tr>
+                <th>Building ID &amp; Type</th>
+                <th>Occupancy %</th>
+                <th>Actual vs. Expected Energy</th>
+                <th>Estimated Waste (+kWh)</th>
+                <th>Plain-English Issue</th>
+                <th style={{ textAlign: "right" }}>Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
-              {loading ? (
+            <tbody className={loading && data.buildings.length > 0 ? "opacity-60 transition-opacity" : ""}>
+              {loading && data.buildings.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                  <td colSpan={6} className="py-10 text-center" style={{ color: "var(--text-muted)" }}>
                     Loading buildings...
                   </td>
                 </tr>
               ) : data.buildings.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                  <td colSpan={6} className="py-10 text-center" style={{ color: "var(--text-muted)" }}>
                     No matching buildings found.
                   </td>
                 </tr>
@@ -332,62 +335,59 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                 data.buildings.map((row) => {
                   const wasteKwh = Number(row.Energy_Residual_kWh || 0);
                   return (
-                    <tr key={row.Building_ID} className="hover:bg-slate-800/40 transition">
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-100">{row.Building_ID}</div>
-                        <div className="text-[11px] text-slate-400">
+                    <tr key={row.Building_ID}>
+                      <td>
+                        <div className="font-semibold" style={{ color: "var(--text-main)" }}>
+                          {row.Building_ID}
+                        </div>
+                        <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                           {row.Building_Type} · {row.Lifecycle_Stage}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-300 tabular-nums">
+                      <td className="font-mono">
                         {Number(row.Occupancy_Rate_Percent).toFixed(1)}%
                       </td>
-                      <td className="py-3 px-4 tabular-nums">
-                        <span className="text-slate-100 font-medium">
+                      <td className="font-mono">
+                        <span className="font-medium" style={{ color: "var(--text-main)" }}>
                           {Number(row.Grid_Energy_Consumption_kWh).toLocaleString()} kWh
                         </span>
-                        <span className="text-slate-400">
+                        <span style={{ color: "var(--text-muted)" }}>
                           {" "}
                           vs. {Number(row.Predicted_Grid_kWh).toLocaleString()} kWh
                         </span>
                       </td>
-                      <td className="py-3 px-4 tabular-nums">
+                      <td className="font-mono">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          className={`badge ${
                             wasteKwh > 1000
-                              ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                              ? "badge-coral"
                               : wasteKwh > 0
-                                ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                                : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                ? "badge-amber"
+                                : "badge-sage"
                           }`}
                         >
                           {wasteKwh >= 0 ? "+" : ""}
                           {wasteKwh.toLocaleString()} kWh
                         </span>
                       </td>
-                      <td className="py-3 px-4">
+                      <td>
                         <div className="flex flex-wrap gap-1 max-w-md">
                           {row.is_anomaly && row.anomaly_tags?.length > 0 ? (
                             row.anomaly_tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                              >
+                              <span key={tag} className="badge badge-amber">
                                 {toPlainReason(tag)}
                               </span>
                             ))
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                              Operating Normally
-                            </span>
+                            <span className="badge badge-sage">Operating Normally</span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td style={{ textAlign: "right" }}>
                         <button
                           type="button"
                           onClick={() => onSelectBuildingForAgent(row.Building_ID)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-medium transition cursor-pointer"
+                          className="btn btn-sage"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           Optimize with Agent
@@ -401,7 +401,10 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
           </table>
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <div
+          className="px-4 py-3 flex items-center justify-between text-xs border-t"
+          style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+        >
           <span>
             Showing {data.buildings.length} of {data.total_matching.toLocaleString()} matching buildings
             (Page {page + 1} of {totalPages})
@@ -411,7 +414,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
               type="button"
               disabled={page === 0}
               onClick={() => handlePageChange(page - 1)}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="btn p-1.5"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -419,13 +422,13 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
               type="button"
               disabled={page + 1 >= totalPages}
               onClick={() => handlePageChange(page + 1)}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="btn p-1.5"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
-      </div>
+      </BmsCard>
     </div>
   );
 }

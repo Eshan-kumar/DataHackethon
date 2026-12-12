@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, Bot, Leaf, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Moon, RefreshCw, Sun } from "lucide-react";
 import { fetchHealth, fetchOverviewMetrics } from "./api";
 import OverviewTab from "./components/OverviewTab";
 import AnomalyRadarTab from "./components/AnomalyRadarTab";
 import AgentOptimizerTab from "./components/AgentOptimizerTab";
+import { AnimatedSection } from "./components/MotionPrimitives";
 
 const TABS = [
   { id: "overview", label: "Lifecycle & Energy Forecast", icon: Activity },
@@ -19,6 +20,24 @@ export default function App() {
   const [overview, setOverview] = useState(null);
   const [backendError, setBackendError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("ecopulse-theme", next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const loadPortfolioData = async () => {
     setRefreshing(true);
@@ -39,6 +58,7 @@ export default function App() {
 
   useEffect(() => {
     loadPortfolioData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSelectBuildingForAgent = (buildingId) => {
@@ -48,54 +68,19 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-              <Leaf className="w-6 h-6" />
+    <div className="min-h-screen flex flex-col">
+      <header className="hud-topbar">
+        <div className="brand-cluster">
+          <div className="brand-emblem">GB</div>
+          <div>
+            <div className="brand-name">Smart Green Building Control Center</div>
+            <div className="brand-sub">
+              HVAC &amp; Comfort Optimization Agent · LightGBM + IsolationForest + SciPy
             </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-100">
-                Smart Green Building Control Center
-              </h1>
-              <p className="text-xs text-slate-400">
-                HVAC &amp; Comfort Optimization Agent · LightGBM + IsolationForest + SciPy Powell
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
-                health?.status === "ok"
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                  : "bg-rose-500/10 text-rose-300 border-rose-500/30"
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  health?.status === "ok" ? "bg-emerald-400" : "bg-rose-400"
-                }`}
-              />
-              {health?.status === "ok"
-                ? `API Online (${health.dataset_rows.toLocaleString()} facilities)`
-                : "API Offline"}
-            </span>
-
-            <button
-              type="button"
-              onClick={loadPortfolioData}
-              disabled={refreshing}
-              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 cursor-pointer"
-              title="Refresh telemetry"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-            </button>
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+        <nav className="hud-nav" aria-label="Control Center Tabs">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -104,44 +89,83 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition whitespace-nowrap cursor-pointer ${
-                  active
-                    ? "border-emerald-400 text-emerald-300"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+                className={`hud-tab ${active ? "active" : ""}`}
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}
               </button>
             );
           })}
+        </nav>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span
+            className={`badge ${
+              health?.status === "ok" ? "badge-sage" : "badge-coral"
+            }`}
+          >
+            <span
+              className="w-2 h-2 rounded-full inline-block"
+              style={{
+                background:
+                  health?.status === "ok" ? "var(--secondary-text)" : "var(--coral-text)",
+              }}
+            />
+            {health?.status === "ok"
+              ? `API Online (${health.dataset_rows.toLocaleString()} facilities)`
+              : "API Offline"}
+          </span>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="theme-toggle"
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          >
+            <span className="theme-toggle-icon">
+              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </span>
+            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={loadPortfolioData}
+            disabled={refreshing}
+            className="btn p-2"
+            title="Refresh telemetry"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+          </button>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <main className="max-w-[1540px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
         {backendError && (
-          <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+          <div className="mb-5 bms-card border-[var(--coral-border)] text-xs text-[var(--coral-text)]">
             Backend connection issue: {backendError}
           </div>
         )}
 
-        {activeTab === "overview" && <OverviewTab overview={overview} health={health} />}
-        {activeTab === "radar" && (
-          <AnomalyRadarTab
-            overview={overview}
-            onSelectBuildingForAgent={handleSelectBuildingForAgent}
-            onDataUpdated={loadPortfolioData}
-          />
-        )}
-        {activeTab === "agent" && (
-          <AgentOptimizerTab
-            selectedBuildingId={selectedBuildingId}
-            onSelectBuildingId={(id) => {
-              setUserPickedBuilding(true);
-              setSelectedBuildingId(id);
-            }}
-          />
-        )}
+        <AnimatedSection triggerKey={activeTab}>
+          {activeTab === "overview" && <OverviewTab overview={overview} health={health} />}
+          {activeTab === "radar" && (
+            <AnomalyRadarTab
+              overview={overview}
+              onSelectBuildingForAgent={handleSelectBuildingForAgent}
+              onDataUpdated={loadPortfolioData}
+            />
+          )}
+          {activeTab === "agent" && (
+            <AgentOptimizerTab
+              selectedBuildingId={selectedBuildingId}
+              onSelectBuildingId={(id) => {
+                setUserPickedBuilding(true);
+                setSelectedBuildingId(id);
+              }}
+            />
+          )}
+        </AnimatedSection>
       </main>
     </div>
   );

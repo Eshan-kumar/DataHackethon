@@ -41,11 +41,15 @@ export function fetchBuildings({
   return request(`/buildings?${params.toString()}`);
 }
 
-export function optimizeBuilding(buildingId, comfortPriority = 0.5) {
+export function optimizeBuilding(buildingId, comfortPriority = 0.5, overrides = null) {
+  const payload = { comfort_priority: comfortPriority };
+  if (overrides && Object.keys(overrides).length > 0) {
+    payload.overrides = overrides;
+  }
   return request(`/optimize/${encodeURIComponent(buildingId)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ comfort_priority: comfortPriority }),
+    body: JSON.stringify(payload),
   });
 }
 

@@ -10,6 +10,7 @@ export default defineConfig({
         manualChunks: {
           recharts: ['recharts'],
           icons: ['lucide-react'],
+          three: ['three'],
         },
       },
     },

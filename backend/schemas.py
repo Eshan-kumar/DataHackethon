@@ -10,6 +10,7 @@ class OptimizeRequest(BaseModel):
     """Request payload for building optimization."""
 
     comfort_priority: float = Field(default=0.5, ge=0.0, le=1.0)
+    overrides: dict[str, float] | None = None
 
 
 class AgentChatRequest(BaseModel):

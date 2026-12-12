@@ -458,6 +458,32 @@ def optimize_single_building(
 ) -> OptimizeResponse:
     """Run constrained comfort-preserving optimization and generate action recommendations."""
     row_dict = _get_building_record(building_id)
+    if payload.overrides:
+        allowed_override_keys = {
+            "Occupancy_Rate_Percent",
+            "Indoor_Temperature_C",
+            "Indoor_Humidity_Percent",
+            "CO2_Concentration_ppm",
+            "HVAC_Load_kW",
+            "Lighting_Load_kW",
+            "Daylight_Utilization_Percent",
+            "Renewable_Energy_Output_kW",
+            "Battery_Storage_Level_Percent",
+        }
+        old_occ_rate = max(float(row_dict.get("Occupancy_Rate_Percent", 50.0)), 1.0)
+        for k, v in payload.overrides.items():
+            if k in allowed_override_keys and v is not None:
+                row_dict[k] = float(v)
+        if "Occupancy_Rate_Percent" in payload.overrides:
+            scale = float(row_dict["Occupancy_Rate_Percent"]) / old_occ_rate
+            row_dict["Occupancy_Count"] = max(1, int(round(float(row_dict.get("Occupancy_Count", 10)) * scale)))
+        # Recompute engineered features for the overridden simulation state
+        row_dict["Total_Active_Load_kW"] = float(row_dict["HVAC_Load_kW"]) + float(row_dict["Lighting_Load_kW"])
+        row_dict["Load_Per_Occupant"] = row_dict["Total_Active_Load_kW"] / max(float(row_dict.get("Occupancy_Count", 1)), 1.0)
+        row_dict["HVAC_Intensity_kW_m2"] = float(row_dict["HVAC_Load_kW"]) / max(float(row_dict.get("Floor_Area_m2", 1.0)), 1.0)
+        row_dict["Daylight_Deficit"] = 100.0 - float(row_dict["Daylight_Utilization_Percent"])
+        row_dict["Net_Renewable_Offset"] = float(row_dict["Renewable_Energy_Output_kW"]) - row_dict["Total_Active_Load_kW"]
+
     anomaly_info = {
         "Is_Anomaly": bool(row_dict.get("is_anomaly", False)),
         "Anomaly_Reasons": row_dict.get("anomaly_tags", []),
