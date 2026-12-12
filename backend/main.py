@@ -123,6 +123,111 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         for _, r in lifecycle_grouped.iterrows()
     ]
 
+    # 250-point waste quadrant & sensor scatter samples
+    quad_n = min(250, total_buildings)
+    quad_df = enriched.sample(n=quad_n, random_state=7) if total_buildings > quad_n else enriched
+    waste_quadrant = [
+        {
+            "Building_ID": str(r["Building_ID"]),
+            "Building_Type": str(r["Building_Type"]),
+            "Occupancy_Rate_Percent": round(float(r["Occupancy_Rate_Percent"]), 2),
+            "HVAC_Intensity_kW_m2": round(float(r["HVAC_Intensity_kW_m2"]), 4),
+            "Grid_Energy_Consumption_kWh": round(float(r["Grid_Energy_Consumption_kWh"]), 2),
+            "is_anomaly": bool(r["is_anomaly"]),
+        }
+        for _, r in quad_df.iterrows()
+    ]
+    sensor_scatter = [
+        {
+            "Building_ID": str(r["Building_ID"]),
+            "Building_Type": str(r["Building_Type"]),
+            "Sensor_Health_Index": round(float(r["Sensor_Health_Index"]), 2),
+            "Equipment_Failure_Risk": round(float(r["Equipment_Failure_Risk"]), 3),
+            "is_anomaly": bool(r["is_anomaly"]),
+        }
+        for _, r in quad_df.iterrows()
+    ]
+    median_hvac_intensity = round(float(enriched["HVAC_Intensity_kW_m2"].median()), 4)
+
+    # Top 8 feature importances from energy_model
+    feature_labels = {
+        "HVAC_Load_kW": "HVAC Load (kW)",
+        "Lighting_Load_kW": "Lighting Load (kW)",
+        "Floor_Area_m2": "Floor Area (m²)",
+        "Occupancy_Rate_Percent": "Occupancy Rate (%)",
+        "Occupancy_Count": "Occupancy Count",
+        "Total_Active_Load_kW": "Total Active Load (kW)",
+        "HVAC_Intensity_kW_m2": "HVAC Intensity (kW/m²)",
+        "Load_Per_Occupant": "Load Per Occupant",
+        "Renewable_Energy_Output_kW": "Renewable Output (kW)",
+        "Net_Renewable_Offset": "Net Renewable Offset",
+        "Daylight_Utilization_Percent": "Daylight Utilization (%)",
+        "Daylight_Deficit": "Daylight Deficit (%)",
+        "Battery_Storage_Level_Percent": "Battery Storage (%)",
+        "Construction_Age_Years": "Building Age (Years)",
+        "Lifecycle_Cost_Index": "Lifecycle Cost Index",
+        "Number_of_Floors": "Number of Floors",
+        "Building_Type": "Building Type",
+        "Lifecycle_Stage": "Lifecycle Stage",
+    }
+    try:
+        feat_names = list(energy_model.named_steps["preprocessor"].get_feature_names_out())
+        importances = list(energy_model.named_steps["regressor"].feature_importances_)
+        total_imp = max(sum(importances), 1.0)
+        paired = sorted(
+            zip(feat_names, importances),
+            key=lambda item: item[1],
+            reverse=True,
+        )[:8]
+        feature_importance = [
+            {
+                "feature": fname,
+                "label": feature_labels.get(fname, fname.replace("_", " ")),
+                "importance": round(float(imp) / float(total_imp) * 100.0, 2),
+            }
+            for fname, imp in paired
+        ]
+    except Exception:
+        feature_importance = []
+
+    # Anomaly tag counts across the dataset
+    target_tags = [
+        "Excess Grid Energy / Phantom Load",
+        "High HVAC at Low Occupancy",
+        "Lighting Waste Despite High Daylight",
+        "Degraded Sensor Health",
+        "Elevated Equipment Failure Risk",
+    ]
+    tag_counts: dict[str, int] = {t: 0 for t in target_tags}
+    for tags in enriched["anomaly_tags"]:
+        for t in tags:
+            if t in tag_counts:
+                tag_counts[t] += 1
+    anomaly_breakdown = [
+        {"category": k, "count": v}
+        for k, v in sorted(tag_counts.items(), key=lambda x: x[1], reverse=True)
+    ]
+
+    # Portfolio savings potential if flagged Commercial & Institutional buildings are optimized
+    flagged_ci = enriched[
+        enriched["is_anomaly"] & enriched["Building_Type"].isin(["Commercial", "Institutional"])
+    ]
+    if not flagged_ci.empty:
+        est_kwh = float(
+            (
+                flagged_ci["Energy_Residual_kWh"].clip(lower=0.0) * 0.65
+                + flagged_ci["Grid_Energy_Consumption_kWh"] * 0.10
+            ).sum()
+        )
+    else:
+        est_kwh = 0.0
+    portfolio_savings_potential = {
+        "flagged_ci_count": int(len(flagged_ci)),
+        "estimated_kwh_saved": round(est_kwh, 2),
+        "estimated_mwh_saved": round(est_kwh / 1000.0, 2),
+        "estimated_co2_tons_saved": round((est_kwh * 0.42) / 1000.0, 2),
+    }
+
     APP_STATE["overview"] = {
         "total_buildings": total_buildings,
         "total_anomalies": total_anomalies,
@@ -133,6 +238,12 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
         "model_metrics": metadata["metrics"],
         "actual_vs_predicted": actual_vs_predicted,
         "lifecycle_breakdown": lifecycle_breakdown,
+        "waste_quadrant": waste_quadrant,
+        "median_hvac_intensity": median_hvac_intensity,
+        "feature_importance": feature_importance,
+        "anomaly_breakdown": anomaly_breakdown,
+        "portfolio_savings_potential": portfolio_savings_potential,
+        "sensor_scatter": sensor_scatter,
     }
 
 

@@ -62,7 +62,15 @@ def _build_lever_bounds(building_row: dict[str, Any]) -> list[tuple[float, float
     light_min = max(0.5, base_light * (1.0 - light_trim_frac))
     light_max = max(light_min + 0.1, base_light)
 
-    temp_bounds = (21.5, 24.5)
+    base_temp = float(building_row.get("Indoor_Temperature_C", 22.5))
+    t_low = max(21.5, base_temp - 2.0)
+    t_high = min(24.5, base_temp + 2.0)
+    if t_low <= t_high:
+        temp_bounds = (t_low, t_high)
+    elif base_temp < 21.5:
+        temp_bounds = (base_temp, min(21.5, base_temp + 2.0))
+    else:
+        temp_bounds = (max(24.5, base_temp - 2.0), base_temp)
     co2_bounds = (400.0, 900.0)
 
     base_battery = float(building_row.get("Battery_Storage_Level_Percent", 50.0))
@@ -205,10 +213,11 @@ def optimize_building(
     comfort_weight = comfort_priority
 
     def score_vectorized(e_arr: np.ndarray, c_arr: np.ndarray, comf_arr: np.ndarray) -> np.ndarray:
-        norm_energy = 0.7 * (e_arr / energy_scale) + 0.3 * (c_arr / carbon_scale)
+        norm_energy = 0.55 * (e_arr / energy_scale) + 0.45 * (c_arr / carbon_scale)
         comfort_bonus = (comf_arr - comfort_floor) / 25.0
-        penalty = np.where(comf_arr < comfort_floor, 10.0 * (comfort_floor - comf_arr), 0.0)
-        return energy_weight * norm_energy - comfort_weight * comfort_bonus + penalty
+        comfort_penalty = np.where(comf_arr < comfort_floor, 10.0 * (comfort_floor - comf_arr), 0.0)
+        carbon_penalty = np.where(c_arr > base_carbon, 15.0 * ((c_arr - base_carbon) / carbon_scale), 0.0)
+        return energy_weight * norm_energy - comfort_weight * comfort_bonus + comfort_penalty + carbon_penalty
 
     cand_scores = score_vectorized(cand_energy, cand_carbon, cand_comfort)
     top_indices = np.argsort(cand_scores)[:3]
@@ -268,6 +277,48 @@ def optimize_building(
     co2_saved_kg = base_carbon - opt_carbon
     comfort_delta = opt_comfort - base_comfort
 
+    # Attribution breakdown for kWh savings
+    raw_hvac_kwh = max(0.0, float(x_base[0]) - float(best_x[0])) * 10.0
+    raw_light_kwh = max(0.0, float(x_base[1]) - float(best_x[1])) * 10.0
+    raw_batt_kwh = max(0.0, float(x_base[4]) - float(best_x[4])) * 5.0
+    raw_total = raw_hvac_kwh + raw_light_kwh + raw_batt_kwh
+    if kwh_saved > 0 and raw_total > 0:
+        scale = kwh_saved / raw_total
+        savings_breakdown = {
+            "hvac_reduction_kwh": round(raw_hvac_kwh * scale, 2),
+            "lighting_reduction_kwh": round(raw_light_kwh * scale, 2),
+            "battery_dispatch_kwh": round(raw_batt_kwh * scale, 2),
+        }
+    else:
+        savings_breakdown = {
+            "hvac_reduction_kwh": 0.0,
+            "lighting_reduction_kwh": 0.0,
+            "battery_dispatch_kwh": 0.0,
+        }
+
+    # Normalized 0-100 radar metrics for baseline vs optimized
+    floor_area = max(float(building_row.get("Floor_Area_m2", 5000.0)), 100.0)
+    humidity = float(building_row.get("Indoor_Humidity_Percent", 45.0))
+    daylight_pct = float(np.clip(building_row.get("Daylight_Utilization_Percent", 50.0), 0.0, 100.0))
+
+    def _build_radar(temp_c: float, co2_ppm: float, grid_kwh: float, carbon_kg: float) -> dict[str, float]:
+        thermal = float(np.clip(100.0 - 8.0 * abs(temp_c - 22.2) - 0.25 * abs(humidity - 45.0), 15.0, 100.0))
+        air_quality = float(np.clip(100.0 - (co2_ppm - 400.0) / 10.0, 15.0, 100.0))
+        efficiency = float(np.clip(100.0 - (grid_kwh / floor_area) * 20.0, 10.0, 99.0))
+        carbon_score = float(np.clip(100.0 - (carbon_kg / floor_area) * 40.0, 10.0, 99.0))
+        return {
+            "Thermal Comfort": round(thermal, 1),
+            "Air Quality": round(air_quality, 1),
+            "Energy Efficiency": round(efficiency, 1),
+            "Carbon Score": round(carbon_score, 1),
+            "Daylight Use": round(daylight_pct, 1),
+        }
+
+    radar_metrics = {
+        "baseline": _build_radar(float(x_base[2]), float(x_base[3]), base_energy, base_carbon),
+        "optimized": _build_radar(float(best_x[2]), float(best_x[3]), opt_energy, opt_carbon),
+    }
+
     sensor_guard = _check_sensor_guardrails(building_row)
 
     return {
@@ -282,7 +333,7 @@ def optimize_building(
         "optimized_metrics": {
             "grid_energy_kwh": round(opt_energy, 2),
             "carbon_emission_kgco2": round(opt_carbon, 2),
-            "occupant_comfort_score": round(opt_comfort, 2),
+            "occupant_comfort_score": round(base_comfort if opt_comfort < 0 else opt_comfort, 2),
         },
         "action_deltas": action_deltas,
         "savings_summary": {
@@ -291,6 +342,8 @@ def optimize_building(
             "co2_saved_kg": round(co2_saved_kg, 2),
             "comfort_delta": round(comfort_delta, 2),
         },
+        "savings_breakdown": savings_breakdown,
+        "radar_metrics": radar_metrics,
         "guardrails": {
             "comfort_preserved": opt_comfort >= comfort_floor - 0.1,
             "comfort_floor": round(comfort_floor, 2),

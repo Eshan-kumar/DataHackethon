@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Search, Sparkles, Upload } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { fetchBuildings, uploadBuildingsCsv } from "../api";
 
 const PAGE_SIZE = 20;
 
-export default function AnomalyRadarTab({ onSelectBuildingForAgent, onDataUpdated }) {
+export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, onDataUpdated }) {
   const [buildingType, setBuildingType] = useState("");
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [search, setSearch] = useState("");
@@ -67,9 +80,100 @@ export default function AnomalyRadarTab({ onSelectBuildingForAgent, onDataUpdate
   };
 
   const totalPages = Math.max(1, Math.ceil(data.total_matching / PAGE_SIZE));
+  const sensorScatter = overview?.sensor_scatter || [];
+  const healthySensors = sensorScatter.filter((s) => s.Sensor_Health_Index >= 60);
+  const degradedSensors = sensorScatter.filter((s) => s.Sensor_Health_Index < 60);
 
   return (
     <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-slate-100">
+              Anomaly Root-Cause Distribution
+            </h2>
+            <p className="text-xs text-slate-400">
+              Exact counts of each waste &amp; fault category flagged across the portfolio
+            </p>
+          </div>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={overview?.anomaly_breakdown || []}
+                layout="vertical"
+                margin={{ top: 4, right: 20, bottom: 4, left: 20 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                <YAxis
+                  type="category"
+                  dataKey="category"
+                  width={175}
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 10 }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    borderColor: "#334155",
+                    borderRadius: "0.75rem",
+                    fontSize: "12px",
+                    color: "#f1f5f9",
+                  }}
+                />
+                <Bar dataKey="count" name="Flagged Buildings" fill="#f59e0b" radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-slate-100">
+              Sensor Health vs. Equipment Failure Risk
+            </h2>
+            <p className="text-xs text-slate-400">
+              Facilities below 60 Sensor Health or &gt;0.7 Failure Risk block automated BMS write-back
+            </p>
+          </div>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis
+                  type="number"
+                  dataKey="Sensor_Health_Index"
+                  name="Sensor Health"
+                  domain={[0, 100]}
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 11 }}
+                />
+                <YAxis
+                  type="number"
+                  dataKey="Equipment_Failure_Risk"
+                  name="Failure Risk"
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 11 }}
+                />
+                <ReferenceLine x={60} stroke="#ef4444" strokeDasharray="4 4" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    borderColor: "#334155",
+                    borderRadius: "0.75rem",
+                    fontSize: "12px",
+                    color: "#f1f5f9",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "11px" }} />
+                <Scatter name="Trusted Sensors (>=60)" data={healthySensors} fill="#10b981" fillOpacity={0.6} />
+                <Scatter name="Degraded Hardware (<60)" data={degradedSensors} fill="#ef4444" fillOpacity={0.9} />
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
       <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {[
@@ -160,8 +264,8 @@ export default function AnomalyRadarTab({ onSelectBuildingForAgent, onDataUpdate
                 <th className="py-3 px-4">Lifecycle</th>
                 <th className="py-3 px-4">Occupancy</th>
                 <th className="py-3 px-4">Actual / Pred kWh</th>
-                <th className="py-3 px-4">Sensor Health</th>
-                <th className="py-3 px-4">Failure Risk</th>
+                <th className="py-3 px-4">Estimated Waste</th>
+                <th className="py-3 px-4">Sensor / Risk</th>
                 <th className="py-3 px-4">Anomaly Tags</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
@@ -185,6 +289,7 @@ export default function AnomalyRadarTab({ onSelectBuildingForAgent, onDataUpdate
                   const riskHigh =
                     (row.Equipment_Failure_Risk <= 1 && row.Equipment_Failure_Risk > 0.7) ||
                     row.Equipment_Failure_Risk > 70;
+                  const wasteKwh = Number(row.Energy_Residual_kWh || 0);
                   return (
                     <tr key={row.Building_ID} className="hover:bg-slate-800/40 transition">
                       <td className="py-3 px-4 font-semibold text-slate-100">{row.Building_ID}</td>
@@ -204,19 +309,24 @@ export default function AnomalyRadarTab({ onSelectBuildingForAgent, onDataUpdate
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`font-medium ${
-                            sensorBad ? "text-rose-400" : "text-emerald-400"
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            wasteKwh > 1000
+                              ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                              : wasteKwh > 0
+                                ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                           }`}
                         >
-                          {Number(row.Sensor_Health_Index).toFixed(1)}
+                          {wasteKwh >= 0 ? "+" : ""}
+                          {wasteKwh.toLocaleString()} kWh
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`font-medium ${
-                            riskHigh ? "text-rose-400" : "text-slate-300"
-                          }`}
-                        >
+                        <span className={sensorBad ? "text-rose-400 font-medium" : "text-emerald-400"}>
+                          {Number(row.Sensor_Health_Index).toFixed(1)}
+                        </span>
+                        <span className="text-slate-500"> / </span>
+                        <span className={riskHigh ? "text-rose-400 font-medium" : "text-slate-300"}>
                           {Number(row.Equipment_Failure_Risk).toFixed(2)}
                         </span>
                       </td>

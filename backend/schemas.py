@@ -42,6 +42,12 @@ class OverviewMetricsResponse(BaseModel):
     model_metrics: dict[str, dict[str, float]]
     actual_vs_predicted: list[dict[str, Any]]
     lifecycle_breakdown: list[dict[str, Any]]
+    waste_quadrant: list[dict[str, Any]]
+    median_hvac_intensity: float
+    feature_importance: list[dict[str, Any]]
+    anomaly_breakdown: list[dict[str, Any]]
+    portfolio_savings_potential: dict[str, Any]
+    sensor_scatter: list[dict[str, Any]]
 
 
 class BuildingsResponse(BaseModel):
@@ -62,6 +68,8 @@ class OptimizeResponse(BaseModel):
     optimized_metrics: dict[str, float]
     action_deltas: dict[str, dict[str, Any]]
     savings_summary: dict[str, float]
+    savings_breakdown: dict[str, float]
+    radar_metrics: dict[str, dict[str, float]]
     guardrails: dict[str, Any]
     anomaly_info: dict[str, Any]
     recommendations: list[dict[str, Any]]

@@ -123,6 +123,7 @@ export default function App() {
         {activeTab === "overview" && <OverviewTab overview={overview} health={health} />}
         {activeTab === "radar" && (
           <AnomalyRadarTab
+            overview={overview}
             onSelectBuildingForAgent={handleSelectBuildingForAgent}
             onDataUpdated={loadPortfolioData}
           />

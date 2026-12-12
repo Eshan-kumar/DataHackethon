@@ -1,9 +1,11 @@
-import { Activity, Building2, Gauge, Zap } from "lucide-react";
+import { Activity, Building2, Gauge, Leaf, Zap } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
+  ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -32,12 +34,17 @@ export default function OverviewTab({ overview, health }) {
   const energyMetrics = overview.model_metrics?.Grid_Energy_Consumption_kWh || {};
   const comfortMetrics = overview.model_metrics?.Occupant_Comfort_Score || {};
   const counts = health?.building_counts || {};
+  const savingsPot = overview.portfolio_savings_potential || {};
 
   const scatterGroups = Object.keys(TYPE_COLORS).map((bType) => ({
     name: bType,
     color: TYPE_COLORS[bType],
     data: (overview.actual_vs_predicted || []).filter((p) => p.building_type === bType),
   }));
+
+  const normalQuad = (overview.waste_quadrant || []).filter((p) => !p.is_anomaly);
+  const anomQuad = (overview.waste_quadrant || []).filter((p) => p.is_anomaly);
+  const medianIntensity = overview.median_hvac_intensity || 0.05;
 
   const kpis = [
     {
@@ -68,28 +75,35 @@ export default function OverviewTab({ overview, health }) {
       icon: Zap,
       accent: "text-violet-400 bg-violet-500/10 border-violet-500/20",
     },
+    {
+      label: "Portfolio Savings Potential",
+      value: `${(savingsPot.estimated_mwh_saved || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} MWh`,
+      sub: `${(savingsPot.estimated_co2_tons_saved || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} tons CO₂ across ${savingsPot.flagged_ci_count || 0} flagged C&I sites`,
+      icon: Leaf,
+      accent: "text-emerald-400 bg-emerald-500/15 border-emerald-500/30",
+    },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
             <div
               key={kpi.label}
-              className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg"
+              className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 shadow-lg"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
                   {kpi.label}
                 </span>
-                <div className={`p-2 rounded-xl border ${kpi.accent}`}>
+                <div className={`p-1.5 rounded-xl border ${kpi.accent}`}>
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
-              <div className="text-2xl font-bold text-slate-100">{kpi.value}</div>
-              <p className="text-xs text-slate-400 mt-1.5">{kpi.sub}</p>
+              <div className="text-xl font-bold text-slate-100">{kpi.value}</div>
+              <p className="text-[11px] text-slate-400 mt-1">{kpi.sub}</p>
             </div>
           );
         })}
@@ -97,15 +111,112 @@ export default function OverviewTab({ overview, health }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-4">
+          <div className="mb-3">
             <h2 className="text-base font-semibold text-slate-100">
-              Actual vs. Predicted Grid Energy (kWh)
+              Occupancy vs. HVAC Intensity Quadrant
             </h2>
-            <p className="text-xs text-slate-400">
-              Stratified sample colored by Building Type (Commercial &amp; Institutional highlighted)
+            <p className="text-xs text-amber-300/90 mt-0.5">
+              Key Takeaway: Top-left quadrant (&lt;40% occupancy, above-median HVAC intensity) isolates prime Phantom Load waste targets.
             </p>
           </div>
-          <div className="h-80">
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis
+                  type="number"
+                  dataKey="Occupancy_Rate_Percent"
+                  name="Occupancy (%)"
+                  domain={[0, 100]}
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 11 }}
+                />
+                <YAxis
+                  type="number"
+                  dataKey="HVAC_Intensity_kW_m2"
+                  name="HVAC Intensity (kW/m²)"
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 11 }}
+                />
+                <ReferenceArea
+                  x1={0}
+                  x2={40}
+                  y1={medianIntensity}
+                  fill="#ef4444"
+                  fillOpacity={0.12}
+                  stroke="#f59e0b"
+                  strokeOpacity={0.3}
+                />
+                <ReferenceLine x={40} stroke="#f59e0b" strokeDasharray="4 4" />
+                <ReferenceLine y={medianIntensity} stroke="#f59e0b" strokeDasharray="4 4" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    borderColor: "#334155",
+                    borderRadius: "0.75rem",
+                    fontSize: "12px",
+                    color: "#f1f5f9",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                <Scatter name="Normal Operation" data={normalQuad} fill="#10b981" fillOpacity={0.55} />
+                <Scatter name="Flagged Anomaly" data={anomQuad} fill="#ef4444" fillOpacity={0.9} />
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
+          <div className="mb-3">
+            <h2 className="text-base font-semibold text-slate-100">
+              Top Drivers of Grid Energy Consumption (LightGBM)
+            </h2>
+            <p className="text-xs text-cyan-300/90 mt-0.5">
+              Key Takeaway: Controllable HVAC, lighting, and occupancy-normalized loads dominate energy variance without target leakage.
+            </p>
+          </div>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={overview.feature_importance || []}
+                layout="vertical"
+                margin={{ top: 8, right: 20, bottom: 8, left: 24 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 11 }} unit="%" />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={135}
+                  stroke="#94a3b8"
+                  tick={{ fontSize: 11 }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    borderColor: "#334155",
+                    borderRadius: "0.75rem",
+                    fontSize: "12px",
+                    color: "#f1f5f9",
+                  }}
+                  formatter={(v) => [`${Number(v).toFixed(2)}%`, "Importance Share"]}
+                />
+                <Bar dataKey="importance" name="Importance (%)" fill="#38bdf8" radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
+          <div className="mb-3">
+            <h2 className="text-base font-semibold text-slate-100">
+              Actual vs. Predicted Grid Energy (kWh) Parity Plot
+            </h2>
+            <p className="text-xs text-emerald-300/90 mt-0.5">
+              Key Takeaway: Surrogate predictions track actual facility load across Commercial &amp; Institutional buildings to isolate residuals.
+            </p>
+          </div>
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -153,15 +264,15 @@ export default function OverviewTab({ overview, health }) {
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
-          <div className="mb-4">
+          <div className="mb-3">
             <h2 className="text-base font-semibold text-slate-100">
-              Average Grid Energy &amp; Comfort by Lifecycle Stage
+              Grid Energy &amp; Comfort by Lifecycle Stage
             </h2>
-            <p className="text-xs text-slate-400">
-              Portfolio energy intensity across building lifecycle stages
+            <p className="text-xs text-violet-300/90 mt-0.5">
+              Key Takeaway: Older and retrofit-stage facilities exhibit elevated baseloads, making them high-ROI optimization candidates.
             </p>
           </div>
-          <div className="h-80">
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={overview.lifecycle_breakdown || []}

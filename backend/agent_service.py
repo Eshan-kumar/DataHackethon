@@ -159,48 +159,86 @@ def _deterministic_chat_fallback(
     user_question: str,
     building_context: dict[str, Any],
 ) -> str:
-    """Rule-based copilot response when GEMINI_API_KEY is absent or offline."""
+    """Rule-based copilot response formatted in clean Markdown when offline or rate-limited."""
     q = user_question.lower()
     opt = building_context.get("optimization", {})
     base = opt.get("baseline_metrics", {})
     after = opt.get("optimized_metrics", {})
     savings = opt.get("savings_summary", {})
     deltas = opt.get("action_deltas", {})
-    warnings = opt.get("guardrails", {}).get("sensor_trust_warnings", [])
+    guardrails = opt.get("guardrails", {})
+    warnings = guardrails.get("sensor_trust_warnings", [])
     anomaly = building_context.get("anomaly", {})
 
-    if any(k in q for k in ("sensor", "fault", "risk", "warning", "maintenance", "write-back")):
-        if warnings:
-            msgs = "; ".join(w["message"] for w in warnings)
-            return f"Building {building_id} has active hardware guardrails: {msgs}"
-        return f"Building {building_id} passed all sensor trust and equipment failure checks; BMS write-back is approved."
+    base_kwh = base.get("grid_energy_kwh", 0.0)
+    opt_kwh = after.get("grid_energy_kwh", 0.0)
+    kwh_saved = savings.get("kwh_saved", 0.0)
+    energy_pct = savings.get("energy_reduction_pct", 0.0)
 
-    if any(k in q for k in ("anomal", "residual", "phantom", "flag")):
+    base_co2 = base.get("carbon_emission_kgco2", 0.0)
+    opt_co2 = after.get("carbon_emission_kgco2", 0.0)
+    co2_saved = savings.get("co2_saved_kg", 0.0)
+    co2_pct = (co2_saved / base_co2 * 100.0) if base_co2 else 0.0
+
+    base_comf = base.get("occupant_comfort_score", 0.0)
+    opt_comf = after.get("occupant_comfort_score", 0.0)
+    comf_delta = savings.get("comfort_delta", 0.0)
+
+    hvac_d = deltas.get("HVAC_Load_kW", {})
+    light_d = deltas.get("Lighting_Load_kW", {})
+    temp_d = deltas.get("Indoor_Temperature_C", {})
+    batt_d = deltas.get("Battery_Storage_Level_Percent", {})
+
+    if any(k in q for k in ("sensor", "fault", "risk", "warning", "maintenance", "write-back", "block")):
+        if warnings:
+            headline = (
+                f"Automated BMS write-back for **{building_id}** is currently **held for inspection** "
+                f"because {len(warnings)} hardware/sensor guardrail(s) were triggered."
+            )
+        else:
+            headline = (
+                f"**{building_id}** passed all sensor health and equipment failure checks; "
+                "automated BMS write-back is approved."
+            )
+    elif any(k in q for k in ("anomal", "residual", "phantom", "flag")):
         if anomaly.get("Is_Anomaly"):
             reasons = ", ".join(anomaly.get("Anomaly_Reasons", []))
-            return (
-                f"Building {building_id} is flagged as anomalous (energy residual "
-                f"{anomaly.get('Energy_Residual_kWh', 0):+.1f} kWh). Detected drivers: {reasons}."
+            headline = (
+                f"**{building_id}** is flagged as anomalous with an energy residual of "
+                f"**{anomaly.get('Energy_Residual_kWh', 0):+.1f} kWh** ({reasons})."
             )
-        return f"Building {building_id} is operating within normal energy and multivariate bounds."
-
-    if any(k in q for k in ("comfort", "temp", "co2", "occupant")):
-        return (
-            f"For {building_id}, Occupant Comfort Score moves from "
-            f"{base.get('occupant_comfort_score', 'N/A')} to {after.get('occupant_comfort_score', 'N/A')} "
-            f"({savings.get('comfort_delta', 0):+.2f} pts) with Indoor Temperature at "
-            f"{deltas.get('Indoor_Temperature_C', {}).get('after', 'N/A')}°C and CO2 at "
-            f"{deltas.get('CO2_Concentration_ppm', {}).get('after', 'N/A')} ppm."
+        else:
+            headline = f"**{building_id}** is operating within normal energy and multivariate bounds."
+    elif any(k in q for k in ("comfort", "temp", "co2", "occupant")):
+        headline = (
+            f"For **{building_id}**, optimization adjusts comfort from **{base_comf:.1f}** to "
+            f"**{opt_comf:.1f}** ({comf_delta:+.2f} pts) while keeping temperature shifts within "
+            f"±2.0°C ({temp_d.get('before', 'N/A')}°C → {temp_d.get('after', 'N/A')}°C)."
+        )
+    else:
+        headline = (
+            f"Optimizing **{building_id}** reduces grid energy by **{kwh_saved:.1f} kWh ({energy_pct:.1f}%)** "
+            f"and carbon emissions by **{co2_saved:.1f} kgCO2 ({co2_pct:.1f}%)** while preserving occupant comfort."
         )
 
+    guardrail_line = (
+        "; ".join(w["message"] for w in warnings)
+        if warnings
+        else f"Sensor health and equipment failure checks passed; comfort floor is {guardrails.get('comfort_floor', 75.0)}."
+    )
+
     return (
-        f"Optimization for {building_id} reduces Grid Energy from "
-        f"{base.get('grid_energy_kwh', 'N/A')} to {after.get('grid_energy_kwh', 'N/A')} kWh "
-        f"(saving {savings.get('kwh_saved', 0):.1f} kWh / {savings.get('energy_reduction_pct', 0):.1f}% "
-        f"and {savings.get('co2_saved_kg', 0):.1f} kgCO2) while keeping Comfort at "
-        f"{after.get('occupant_comfort_score', 'N/A')}. Key levers: HVAC "
-        f"{deltas.get('HVAC_Load_kW', {}).get('delta', 0):+.1f} kW, Lighting "
-        f"{deltas.get('Lighting_Load_kW', {}).get('delta', 0):+.1f} kW."
+        f"**Headline Summary**\n{headline}\n\n"
+        f"**Key Metrics & Deltas**\n"
+        f"- **Grid Energy:** {base_kwh:,.2f} → {opt_kwh:,.2f} kWh ({-energy_pct:+.1f}%)\n"
+        f"- **Carbon Emissions:** {base_co2:,.2f} → {opt_co2:,.2f} kgCO2 ({-co2_pct:+.1f}%)\n"
+        f"- **Occupant Comfort:** {base_comf:.2f} → {opt_comf:.2f} ({comf_delta:+.2f} pts)\n\n"
+        f"**Recommended Actions**\n"
+        f"- **HVAC Load:** Adjust from {hvac_d.get('before', 'N/A')} kW to {hvac_d.get('after', 'N/A')} kW ({hvac_d.get('delta', 0):+.2f} kW).\n"
+        f"- **Lighting & Daylight:** Dim perimeter lighting from {light_d.get('before', 'N/A')} kW to {light_d.get('after', 'N/A')} kW ({light_d.get('delta', 0):+.2f} kW).\n"
+        f"- **Temperature & Battery:** Shift setpoint {temp_d.get('before', 'N/A')}°C → {temp_d.get('after', 'N/A')}°C; dispatch battery {batt_d.get('before', 'N/A')}% → {batt_d.get('after', 'N/A')}%.\n\n"
+        f"**Guardrail / Trade-off Note**\n"
+        f"- {guardrail_line}"
     )
 
 
@@ -216,8 +254,19 @@ def chat_with_agent(
             client = genai.Client(api_key=api_key)
             prompt = (
                 "You are a Green Building HVAC & Comfort Optimization Copilot. "
-                "Answer concisely using only the provided building telemetry, optimization results, "
+                "Answer concisely using ONLY the provided building telemetry, optimization results, "
                 "and anomaly diagnostics.\n\n"
+                "Format your response in clean Markdown with blank lines (\\n\\n) between sections, "
+                "using these exact four section headers and bullet formatting:\n"
+                "**Headline Summary**\n"
+                "1-2 clear sentences directly answering the user's question for this Building_ID.\n\n"
+                "**Key Metrics & Deltas**\n"
+                "- Bullet list with exact before -> after values and % changes for Grid Energy, Carbon Emissions, and Occupant Comfort.\n\n"
+                "**Recommended Actions**\n"
+                "- Bullet list explaining HVAC, lighting/daylight, and battery adjustments.\n\n"
+                "**Guardrail / Trade-off Note**\n"
+                "- 1 bullet noting sensor health status, BMS write-back approval, or any trade-offs.\n\n"
+                "Never put multiple bullets on a single line.\n\n"
                 f"Building ID: {building_id}\n"
                 f"Context: {building_context}\n\n"
                 f"User Question: {user_question}"
