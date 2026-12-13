@@ -44,23 +44,33 @@ function HvacTooltip({ active, payload }) {
   );
 }
 
-function TierTooltip({ active, payload }) {
+function BuildingTypeTooltip({ active, payload }) {
   if (!active || !payload || !payload.length) return null;
   const pt = payload[0]?.payload;
   if (!pt) return null;
+  const gap = (pt.actual_kwh || 0) - (pt.expected_kwh || 0);
+  const gapPct = pt.expected_kwh ? (gap / pt.expected_kwh) * 100 : 0;
   return (
     <div style={ECO_TOOLTIP_STYLE} className="p-3 border">
       <div className="font-semibold mb-1" style={{ color: "var(--text-main)" }}>
-        {pt.tier}
-      </div>
-      <div className="font-mono text-[11px]" style={{ color: "var(--text-main)" }}>
-        Total Facilities: {Number(pt.count).toLocaleString()}
+        {pt.building_type} ({Number(pt.count || 0).toLocaleString()} facilities)
       </div>
       <div className="font-mono text-[11px]" style={{ color: "var(--secondary-text)" }}>
-        Commercial: {Number(pt.commercial_count || 0).toLocaleString()}
+        Expected Baseline: {Number(pt.expected_kwh || 0).toLocaleString()} kWh
       </div>
       <div className="font-mono text-[11px]" style={{ color: "var(--accent-text)" }}>
-        Institutional: {Number(pt.institutional_count || 0).toLocaleString()}
+        Actual Mean Draw: {Number(pt.actual_kwh || 0).toLocaleString()} kWh
+      </div>
+      <div
+        className="font-mono text-[11px] mt-1 pt-1 border-t"
+        style={{
+          color: gap > 0 ? "var(--coral-text)" : "var(--secondary-text)",
+          borderColor: "var(--border)",
+        }}
+      >
+        Variance: {gap >= 0 ? "+" : ""}
+        {Math.round(gap).toLocaleString()} kWh ({gapPct >= 0 ? "+" : ""}
+        {gapPct.toFixed(1)}%)
       </div>
     </div>
   );
@@ -90,6 +100,12 @@ export default function OverviewTab({ overview, health }) {
   const normalPoints = quadPoints.filter(
     (p) => !p.is_anomaly && !(p.Occupancy_Rate_Percent < 40 && p.HVAC_Load_kW > 350)
   );
+
+  const buildingTypeData = (overview.building_type_breakdown || []).map((row) => ({
+    ...row,
+    expected_label: `${(Number(row.expected_kwh || 0) / 1000).toFixed(1)}k`,
+    actual_label: `${(Number(row.actual_kwh || 0) / 1000).toFixed(1)}k`,
+  }));
 
   const kpis = [
     {
@@ -227,26 +243,33 @@ export default function OverviewTab({ overview, health }) {
         </JudgeChartCard>
 
         <JudgeChartCard
-          title="Portfolio Grid Consumption Tiers (9,400 Facilities)"
-          takeaway="Over 2,300 facilities draw >15,000 kWh—isolating the top tail where demand-controlled HVAC and daylight dimming deliver immediate carbon cuts."
-          ariaLabel="Bar chart grouping 9,400 facilities into 4 grid energy consumption tiers"
+          title={`Grid Energy Consumption by Building Type (${overview.total_buildings.toLocaleString()} Facilities)`}
+          takeaway="Compares mean actual grid draw against the ML-predicted baseline across building types—highlighting where Commercial and Institutional sites exceed expected load."
+          ariaLabel="Grouped bar chart comparing expected versus actual mean grid energy consumption by building type"
         >
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={overview.consumption_tiers || []}
-                margin={{ top: 24, right: 16, bottom: 24, left: 16 }}
+                data={buildingTypeData}
+                margin={{ top: 28, right: 16, bottom: 20, left: 16 }}
+                barGap={8}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={ECO_GRID_COLOR} />
                 <XAxis
-                  dataKey="tier"
+                  dataKey="building_type"
                   stroke={ECO_AXIS_COLOR}
-                  tick={{ fontSize: 10 }}
+                  tick={{ fontSize: 12, fontWeight: 600 }}
+                  tickLine={false}
                   interval={0}
                 />
-                <YAxis stroke={ECO_AXIS_COLOR} tick={{ fontSize: 11 }}>
+                <YAxis
+                  stroke={ECO_AXIS_COLOR}
+                  tick={{ fontSize: 11 }}
+                  tickFormatter={(v) => `${(Number(v) / 1000).toFixed(0)}k`}
+                  domain={[0, (dataMax) => Math.ceil((dataMax || 1000) * 1.18)]}
+                >
                   <Label
-                    value="Number of Facilities"
+                    value="Mean Grid Energy (kWh)"
                     angle={-90}
                     position="insideLeft"
                     offset={0}
@@ -255,17 +278,36 @@ export default function OverviewTab({ overview, health }) {
                     fontSize={11}
                   />
                 </YAxis>
-                <Tooltip content={<TierTooltip />} />
-                <Bar dataKey="count" name="Facilities" radius={[8, 8, 0, 0]} maxBarSize={72}>
-                  {(overview.consumption_tiers || []).map((_, idx) => (
-                    <Cell key={`tier-${idx}`} fill={TIER_COLORS[idx % TIER_COLORS.length]} />
-                  ))}
+                <Tooltip content={<BuildingTypeTooltip />} />
+                <Legend verticalAlign="top" height={32} />
+                <Bar
+                  dataKey="expected_kwh"
+                  name="Expected Baseline (kWh)"
+                  fill={ECO_COLORS.lime}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={44}
+                >
                   <LabelList
-                    dataKey="count"
+                    dataKey="expected_label"
                     position="top"
-                    formatter={(v) => Number(v).toLocaleString()}
                     fill="var(--text-main)"
-                    fontSize={11}
+                    fontSize={10}
+                    fontWeight={600}
+                  />
+                </Bar>
+                <Bar
+                  dataKey="actual_kwh"
+                  name="Actual Mean Draw (kWh)"
+                  fill={ECO_COLORS.amber}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={44}
+                >
+                  <LabelList
+                    dataKey="actual_label"
+                    position="top"
+                    fill="var(--text-main)"
+                    fontSize={10}
+                    fontWeight={600}
                   />
                 </Bar>
               </BarChart>
