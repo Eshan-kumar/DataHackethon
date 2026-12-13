@@ -148,11 +148,13 @@ def evaluate_and_fit_surrogate(
     best_name = ""
     best_cv_r2 = -float("inf")
     candidates = _candidate_estimators()
+    candidate_cv_r2: dict[str, float] = {}
 
     for name, est in candidates.items():
         pipe = build_pipeline(feature_cols, df, est)
         cv_scores = cross_val_score(pipe, x_train, y_train, cv=3, scoring="r2")
         mean_cv = float(np.mean(cv_scores))
+        candidate_cv_r2[name] = round(mean_cv, 4)
         if mean_cv > best_cv_r2:
             best_cv_r2 = mean_cv
             best_name = name
@@ -172,6 +174,7 @@ def evaluate_and_fit_surrogate(
         "mae": round(mae, 4),
         "wmape": round(wmape, 2),
         "precision_pct": round(precision_pct, 2),
+        "candidate_cv_r2": candidate_cv_r2,
     }
 
     prod_pipe = build_pipeline(feature_cols, df, _candidate_estimators()[best_name])

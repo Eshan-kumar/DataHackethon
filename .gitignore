@@ -18,3 +18,6 @@ artifacts/*.joblib
 node_modules/
 frontend/dist/
 frontend/.vite/
+
+# Local SQLite runtime DB
+data/*.db

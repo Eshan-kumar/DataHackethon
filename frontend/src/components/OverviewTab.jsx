@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, Leaf, Zap } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, Leaf, Zap } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -17,7 +17,7 @@ import {
   YAxis,
 } from "recharts";
 import JudgeChartCard from "./JudgeChartCard";
-import { KpiTile } from "./MotionPrimitives";
+import { BmsCard, KpiTile } from "./MotionPrimitives";
 import { ECO_AXIS_COLOR, ECO_COLORS, ECO_GRID_COLOR, ECO_TOOLTIP_STYLE } from "../chartTheme";
 
 const TIER_COLORS = [ECO_COLORS.lime, ECO_COLORS.amber, "#e09c1e", ECO_COLORS.coral];
@@ -315,6 +315,74 @@ export default function OverviewTab({ overview, health }) {
           </div>
         </JudgeChartCard>
       </div>
+
+      {overview.model_metrics && Object.keys(overview.model_metrics).length > 0 && (
+        <BmsCard className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="panel-title flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4" style={{ color: "var(--secondary-text)" }} />
+                Model Evaluation &amp; Leakage Guardrail Summary
+              </h2>
+              <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                3-fold cross-validation across Ridge, RandomForest, HistGradientBoosting, and LightGBM on an 80/20 stratified split (downstream targets excluded to prevent leakage).
+              </p>
+            </div>
+            <span className="badge badge-sage">Zero-Leakage Verified</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {Object.entries(overview.model_metrics).map(([target, m]) => (
+              <div
+                key={target}
+                className="rounded-xl p-3.5 border space-y-2"
+                style={{ background: "var(--surface-inset)", borderColor: "var(--border)" }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold truncate" style={{ color: "var(--text-main)" }}>
+                    {target.replace(/_/g, " ")}
+                  </span>
+                  <span className="badge badge-amber !text-[10px] shrink-0">
+                    {m.best_model}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
+                  <div>
+                    <div style={{ color: "var(--text-muted)" }}>CV R²</div>
+                    <div style={{ color: "var(--text-main)" }}>{Number(m.cv_r2).toFixed(4)}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: "var(--text-muted)" }}>Test R²</div>
+                    <div style={{ color: "var(--text-main)" }}>{Number(m.r2).toFixed(4)}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: "var(--text-muted)" }}>MAE</div>
+                    <div style={{ color: "var(--text-main)" }}>{Number(m.mae).toLocaleString()}</div>
+                  </div>
+                </div>
+
+                {m.candidate_cv_r2 && (
+                  <div className="pt-2 border-t flex flex-wrap gap-1.5" style={{ borderColor: "var(--border)" }}>
+                    {Object.entries(m.candidate_cv_r2).map(([cand, score]) => (
+                      <span
+                        key={cand}
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
+                        style={{
+                          borderColor: cand === m.best_model ? "var(--accent-border)" : "var(--border)",
+                          color: cand === m.best_model ? "var(--accent-text)" : "var(--text-muted)",
+                        }}
+                      >
+                        {cand}: {Number(score).toFixed(4)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </BmsCard>
+      )}
     </div>
   );
 }

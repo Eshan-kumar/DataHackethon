@@ -100,3 +100,10 @@ class UploadCsvResponse(BaseModel):
     total_anomalies: int
     commercial_anomalies: int
     institutional_anomalies: int
+
+
+class HistoryResponse(BaseModel):
+    """Persisted optimization audit log response."""
+
+    total_runs: int
+    runs: list[dict[str, Any]]

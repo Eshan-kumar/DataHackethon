@@ -14,11 +14,13 @@ import joblib
 import pandas as pd
 
 from backend.agent_service import chat_with_agent, generate_facility_recommendations
+from backend.db import get_recent_runs, init_db, log_optimization_run
 from backend.schemas import (
     AgentChatRequest,
     AgentChatResponse,
     BuildingsResponse,
     HealthResponse,
+    HistoryResponse,
     OptimizeRequest,
     OptimizeResponse,
     OverviewMetricsResponse,
@@ -328,7 +330,8 @@ def _score_and_store_dataframe(df: pd.DataFrame, source_label: str) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize models and batch-scored portfolio state on startup."""
+    """Initialize models, SQLite audit DB, and batch-scored portfolio state on startup."""
+    init_db()
     _load_ml_artifacts()
     df, source_csv = load_building_data(DATA_DIR)
     _score_and_store_dataframe(df, str(source_csv))
@@ -530,12 +533,29 @@ def optimize_single_building(
         for k in profile_keys
         if k in row_dict
     }
+    log_optimization_run(
+        building_id=opt_result["building_id"],
+        building_type=opt_result["building_type"],
+        comfort_priority=opt_result["comfort_priority"],
+        baseline_kwh=opt_result["baseline_metrics"]["grid_energy_kwh"],
+        optimized_kwh=opt_result["optimized_metrics"]["grid_energy_kwh"],
+        kwh_saved=opt_result["savings_summary"]["kwh_saved"],
+        bms_approved=opt_result["guardrails"]["bms_writeback_approved"],
+    )
+
     return OptimizeResponse(
         **opt_result,
         anomaly_info=anomaly_info,
         building_features=building_features,
         recommendations=recommendations,
     )
+
+
+@app.get("/api/history", response_model=HistoryResponse)
+def optimization_history(limit: int = Query(default=25, ge=1, le=200)) -> HistoryResponse:
+    """Return persisted optimization dispatch history from SQLite."""
+    runs = get_recent_runs(limit=limit)
+    return HistoryResponse(total_runs=len(runs), runs=runs)
 
 
 @app.post("/api/agent-chat", response_model=AgentChatResponse)
