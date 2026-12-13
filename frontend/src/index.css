@@ -166,16 +166,38 @@ h3,
 .hud-topbar {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 24px;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 14px 28px;
   background: var(--topbar-bg);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border);
+}
+
+.hud-subnav {
+  position: sticky;
+  top: 66px;
+  z-index: 40;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--border);
+}
+
+.hud-subnav-inner {
+  max-width: 1540px;
+  margin: 0 auto;
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .brand-cluster {
@@ -215,19 +237,19 @@ h3,
 
 .hud-nav {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 4px;
+  padding: 5px;
   flex-wrap: wrap;
 }
 
 .hud-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: 8px;
+  padding: 8px 16px;
   border-radius: 8px;
   border: none;
   background: transparent;

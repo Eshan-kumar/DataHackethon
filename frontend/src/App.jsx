@@ -4,6 +4,7 @@ import { fetchHealth, fetchOverviewMetrics } from "./api";
 import OverviewTab from "./components/OverviewTab";
 import AnomalyRadarTab from "./components/AnomalyRadarTab";
 import AgentOptimizerTab from "./components/AgentOptimizerTab";
+import FacilitySearchDropdown from "./components/FacilitySearchDropdown";
 import { AnimatedSection } from "./components/MotionPrimitives";
 
 const TABS = [
@@ -80,25 +81,7 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="hud-nav" aria-label="Control Center Tabs">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`hud-tab ${active ? "active" : ""}`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
           <span
             className={`badge ${
               health?.status === "ok" ? "badge-sage" : "badge-coral"
@@ -139,6 +122,40 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      <div className="hud-subnav">
+        <div className="hud-subnav-inner">
+          <nav className="hud-nav" aria-label="Control Center Tabs">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`hud-tab ${active ? "active" : ""}`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {activeTab === "agent" && (
+            <div className="w-full lg:w-[400px] shrink-0">
+              <FacilitySearchDropdown
+                selectedBuildingId={selectedBuildingId}
+                onSelectBuildingId={(id) => {
+                  setUserPickedBuilding(true);
+                  setSelectedBuildingId(id);
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
 
       <main className="max-w-[1540px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
         {backendError && (

@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Send,
   ShieldAlert,
-  SlidersHorizontal,
   Sparkles,
   Wrench,
   X,
@@ -23,7 +22,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchBuildings, optimizeBuilding, sendAgentChat } from "../api";
+import { optimizeBuilding, sendAgentChat } from "../api";
 import BuildingProfileSummaryCard from "./BuildingProfileSummaryCard";
 import ThreeBuildingTwin from "./ThreeBuildingTwin";
 import { BmsCard, KpiTile, VerdictBanner } from "./MotionPrimitives";
@@ -60,10 +59,8 @@ const ANOMALY_EXPLANATIONS = {
   },
 };
 
-export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuildingId }) {
-  const [quickPicks, setQuickPicks] = useState(["GB_100015", "GB_100005"]);
-  const [manualId, setManualId] = useState(selectedBuildingId || "GB_100015");
-  const [comfortPriority, setComfortPriority] = useState(0.5);
+export default function AgentOptimizerTab({ selectedBuildingId }) {
+  const comfortPriority = 0.5;
   const [optResult, setOptResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -83,22 +80,6 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => obs.disconnect();
   }, []);
-
-  useEffect(() => {
-    fetchBuildings({ buildingType: "Commercial", onlyAnomalies: true, limit: 5 })
-      .then((res) => {
-        const ids = (res.buildings || []).map((b) => b.Building_ID);
-        const merged = Array.from(new Set([...ids, "GB_100005"])).slice(0, 6);
-        if (merged.length > 0) setQuickPicks(merged);
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (selectedBuildingId) {
-      setManualId(selectedBuildingId);
-    }
-  }, [selectedBuildingId]);
 
   useEffect(() => {
     const targetId = selectedBuildingId || "GB_100015";
@@ -130,13 +111,6 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
       cancelled = true;
     };
   }, [selectedBuildingId, comfortPriority]);
-
-  const handleLoadBuilding = (e) => {
-    e.preventDefault();
-    if (manualId.trim()) {
-      onSelectBuildingId(manualId.trim());
-    }
-  };
 
   const handleSendChat = async (promptText) => {
     const text = (promptText ?? chatInput).trim();
@@ -240,63 +214,6 @@ export default function AgentOptimizerTab({ selectedBuildingId, onSelectBuilding
 
   return (
     <div className="space-y-5">
-      <BmsCard className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold mr-1" style={{ color: "var(--text-muted)" }}>
-              Demo Quick-Picks:
-            </span>
-            {quickPicks.map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectBuildingId(id)}
-                className={selectedBuildingId === id ? "btn btn-primary !py-1 !px-2.5" : "btn !py-1 !px-2.5"}
-              >
-                {id}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleLoadBuilding} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={manualId}
-              onChange={(e) => setManualId(e.target.value)}
-              placeholder="Enter Building_ID (e.g. GB_100015)"
-              className="input"
-            />
-            <button type="submit" className="btn btn-primary">
-              Load Facility
-            </button>
-          </form>
-        </div>
-
-        <div className="min-w-[280px] max-w-md w-full space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-semibold" style={{ color: "var(--text-main)" }}>
-              <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: "var(--accent-text)" }} />
-              Comfort vs. Carbon Priority
-            </span>
-            <span className="badge badge-amber font-mono">{comfortPriority.toFixed(2)}</span>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={comfortPriority}
-            onChange={(e) => setComfortPriority(parseFloat(e.target.value))}
-            className="w-full cursor-pointer"
-            style={{ accentColor: "var(--accent)" }}
-          />
-          <div className="flex justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
-            <span>0.0 Max Carbon Savings</span>
-            <span>1.0 Max Comfort</span>
-          </div>
-        </div>
-      </BmsCard>
-
       {error && (
         <div className="bms-card border-[var(--coral-border)] text-xs" style={{ color: "var(--coral-text)" }}>
           {error}
