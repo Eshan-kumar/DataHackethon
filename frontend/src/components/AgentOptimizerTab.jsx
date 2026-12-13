@@ -420,7 +420,7 @@ export default function AgentOptimizerTab({ selectedBuildingId }) {
             <Sparkles className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "var(--accent-text)" }} />
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent-text)" }}>
-                Executive Pitch Summary
+                summary
               </h3>
               <p className="text-sm mt-1 leading-relaxed" style={{ color: "var(--text-main)" }}>
                 {pitchSummary}
@@ -633,7 +633,7 @@ export default function AgentOptimizerTab({ selectedBuildingId }) {
 
           <BmsCard className="space-y-3">
             <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              How to Explain This Chart (Judge Walkthrough)
+              Chart Explanation
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
               <div
@@ -688,7 +688,7 @@ export default function AgentOptimizerTab({ selectedBuildingId }) {
           <BmsCard className="space-y-4">
             <div className="flex items-center gap-2">
               <Wrench className="w-4 h-4" style={{ color: "var(--accent-text)" }} />
-              <h3 className="panel-title">Prioritized Facility Work Orders</h3>
+              <h3 className="panel-title">Advice for Facility manager</h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {(optResult.recommendations || []).map((rec, idx) => (

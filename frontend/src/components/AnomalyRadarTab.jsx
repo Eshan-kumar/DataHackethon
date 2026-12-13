@@ -314,7 +314,7 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
                 <th>Occupancy %</th>
                 <th>Actual vs. Expected Energy</th>
                 <th>Estimated Waste (+kWh)</th>
-                <th>Plain-English Issue</th>
+                <th>Anomaly</th>
                 <th style={{ textAlign: "right" }}>Action</th>
               </tr>
             </thead>

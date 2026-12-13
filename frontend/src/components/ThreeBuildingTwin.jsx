@@ -841,7 +841,7 @@ export default function ThreeBuildingTwin({
                   Before Fix
                 </button>
                 <button type="button" className={viewMode === 'optimised' ? 'active' : ''} onClick={() => setViewMode('optimised')}>
-                  After EcoPulse Fix
+                  After fix
                 </button>
               </div>
             )}
