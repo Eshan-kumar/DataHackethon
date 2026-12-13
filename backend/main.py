@@ -621,3 +621,19 @@ async def upload_csv(file: UploadFile = File(...)) -> UploadCsvResponse:
         commercial_anomalies=overview["commercial_anomalies"],
         institutional_anomalies=overview["institutional_anomalies"],
     )
+
+
+@app.post("/api/reset-dataset", response_model=UploadCsvResponse)
+def reset_dataset() -> UploadCsvResponse:
+    """Reload the default ./data/buildings.csv dataset and re-score portfolio state."""
+    df, source_csv = load_building_data(DATA_DIR)
+    _score_and_store_dataframe(df, str(source_csv))
+    overview = APP_STATE["overview"]
+    return UploadCsvResponse(
+        status="ok",
+        filename=Path(source_csv).name,
+        dataset_rows=overview["total_buildings"],
+        total_anomalies=overview["total_anomalies"],
+        commercial_anomalies=overview["commercial_anomalies"],
+        institutional_anomalies=overview["institutional_anomalies"],
+    )

@@ -73,3 +73,9 @@ export function uploadBuildingsCsv(file) {
     body: formData,
   });
 }
+
+export function resetBuildingsDataset() {
+  return request("/reset-dataset", {
+    method: "POST",
+  });
+}

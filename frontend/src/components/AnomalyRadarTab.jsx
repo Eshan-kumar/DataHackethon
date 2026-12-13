@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, Search, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, RotateCcw, Search, Sparkles, Upload } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchBuildings, uploadBuildingsCsv } from "../api";
+import { fetchBuildings, resetBuildingsDataset, uploadBuildingsCsv } from "../api";
 import JudgeChartCard from "./JudgeChartCard";
 import { BmsCard } from "./MotionPrimitives";
 import { ECO_AXIS_COLOR, ECO_COLORS, ECO_GRID_COLOR, ECO_TOOLTIP_STYLE } from "../chartTheme";
@@ -106,6 +106,23 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
       setUploadStatus("");
     } finally {
       event.target.value = "";
+    }
+  };
+
+  const handleResetDataset = async () => {
+    setUploadStatus("Resetting to default dataset...");
+    setError("");
+    try {
+      const res = await resetBuildingsDataset();
+      setUploadStatus(
+        `Reset to ${res.filename}: ${res.dataset_rows.toLocaleString()} rows (${res.total_anomalies.toLocaleString()} anomalies)`
+      );
+      setPage(0);
+      await loadBuildings(0);
+      if (onDataUpdated) await onDataUpdated();
+    } catch (err) {
+      setError(err.message || "Dataset reset failed");
+      setUploadStatus("");
     }
   };
 
@@ -289,6 +306,16 @@ export default function AnomalyRadarTab({ overview, onSelectBuildingForAgent, on
           >
             <Upload className="w-3.5 h-3.5" style={{ color: "var(--accent-text)" }} />
             Upload CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetDataset}
+            className="btn"
+            title="Reload default buildings.csv"
+          >
+            <RotateCcw className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
+            Reset Dataset
           </button>
         </div>
       </BmsCard>

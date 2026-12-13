@@ -30,6 +30,8 @@ def generate_facility_recommendations(
     recommendations: list[dict[str, Any]] = []
     deltas = optimization_result["action_deltas"]
     savings = optimization_result["savings_summary"]
+    breakdown = optimization_result.get("savings_breakdown", {})
+    baseline = optimization_result.get("baseline_metrics", {})
     guardrails = optimization_result.get("guardrails", {})
 
     # 1. Sensor / equipment safety guardrails come first if triggered
@@ -38,11 +40,11 @@ def generate_facility_recommendations(
             {
                 "priority": "Critical",
                 "category": "Hardware & Sensor Guardrail",
-                "title": f"Inspect {warn['metric']} before BMS write-back",
+                "title": f"Inspect {warn['metric']} before auto-control",
                 "action": warn["message"],
                 "rationale": (
-                    f"{warn['metric']} ({warn['value']}) breached safety threshold ({warn['threshold']}). "
-                    "Automated setpoint changes are held for technician sign-off."
+                    f"Safety rule: {warn['metric']} is {warn['value']} (limit: {warn['threshold']}). "
+                    "Auto-changes stay paused until a technician checks it."
                 ),
                 "expected_impact": "Prevents faulty control loops and equipment wear",
             }
@@ -53,17 +55,18 @@ def generate_facility_recommendations(
     if abs(hvac["delta"]) >= 1.0:
         occ_rate = float(building_row.get("Occupancy_Rate_Percent", 50.0))
         direction = "Reduce" if hvac["delta"] < 0 else "Increase"
+        hvac_kwh = float(breakdown.get("hvac_reduction_kwh", 0.0))
         recommendations.append(
             {
                 "priority": "High",
                 "category": "HVAC Load",
                 "title": f"{direction} HVAC load from {hvac['before']} kW to {hvac['after']} kW",
-                "action": f"Adjust chiller/AHU capacity by {hvac['delta']:+.2f} kW.",
+                "action": f"{direction} HVAC power by {abs(hvac['delta']):.1f} kW ({hvac['before']} → {hvac['after']} kW).",
                 "rationale": (
-                    f"Current occupancy is {occ_rate:.1f}%, allowing demand-controlled HVAC trimming "
-                    "without degrading indoor thermal comfort."
+                    f"Occupancy is {occ_rate:.1f}% and the trained model estimates {hvac_kwh:.1f} kWh/day saved "
+                    f"(out of {savings['kwh_saved']:.1f} kWh/day total) without hurting comfort."
                 ),
-                "expected_impact": f"Contributes toward {savings['kwh_saved']:.1f} kWh/day grid reduction",
+                "expected_impact": f"Saves ~{hvac_kwh:.1f} kWh/day",
             }
         )
 
@@ -71,17 +74,18 @@ def generate_facility_recommendations(
     light = deltas["Lighting_Load_kW"]
     if abs(light["delta"]) >= 0.5:
         daylight = float(building_row.get("Daylight_Utilization_Percent", 50.0))
+        light_kwh = float(breakdown.get("lighting_reduction_kwh", 0.0))
         recommendations.append(
             {
                 "priority": "High" if daylight >= 55.0 else "Medium",
                 "category": "Lighting & Daylight Harvesting",
                 "title": f"Dim perimeter lighting from {light['before']} kW to {light['after']} kW",
-                "action": f"Apply daylight-linked dimming ({light['delta']:+.2f} kW).",
+                "action": f"Lower lighting power by {abs(light['delta']):.1f} kW ({light['before']} → {light['after']} kW).",
                 "rationale": (
-                    f"Building has {daylight:.1f}% daylight utilization, enabling artificial lighting "
-                    "curtailment in perimeter zones."
+                    f"Natural daylight covers {daylight:.1f}% of the space, so dimming lights saves "
+                    f"{light_kwh:.1f} kWh/day."
                 ),
-                "expected_impact": "Reduces baseload and internal cooling heat gain",
+                "expected_impact": f"Saves ~{light_kwh:.1f} kWh/day",
             }
         )
 
@@ -93,61 +97,68 @@ def generate_facility_recommendations(
                 "priority": "Medium",
                 "category": "Thermal Setpoint",
                 "title": f"Shift zone temperature setpoint from {temp['before']}°C to {temp['after']}°C",
-                "action": f"Update BMS thermostat target by {temp['delta']:+.2f}°C within [21.5°C, 24.5°C].",
+                "action": f"Set thermostat from {temp['before']}°C to {temp['after']}°C ({temp['delta']:+.1f}°C).",
                 "rationale": (
-                    "Aligns indoor thermal envelope with occupant comfort sweet-spot while "
-                    "minimizing compressor runtime."
+                    f"Keeps rooms in the 21.5–24.5°C comfort range while the trained comfort model predicts "
+                    f"{savings['comfort_delta']:+.2f} pts comfort change."
                 ),
-                "expected_impact": f"Comfort score delta: {savings['comfort_delta']:+.2f} pts",
+                "expected_impact": f"Comfort change: {savings['comfort_delta']:+.2f} pts",
             }
         )
 
     # 5. CO2 / Ventilation
     co2 = deltas["CO2_Concentration_ppm"]
     if abs(co2["delta"]) >= 15.0:
-        action_verb = "Increase fresh-air damper intake" if co2["delta"] < 0 else "Trim excess outside-air intake"
+        action_verb = "Bring in more fresh air" if co2["delta"] < 0 else "Trim excess outside air"
         recommendations.append(
             {
                 "priority": "Medium",
                 "category": "Ventilation & IAQ",
-                "title": f"{action_verb} (CO2 target: {co2['before']:.0f} -> {co2['after']:.0f} ppm)",
-                "action": f"Modulate demand-controlled ventilation to {co2['after']:.0f} ppm.",
+                "title": f"{action_verb} (CO2: {co2['before']:.0f} → {co2['after']:.0f} ppm)",
+                "action": f"{action_verb} to move CO2 from {co2['before']:.0f} ppm to {co2['after']:.0f} ppm.",
                 "rationale": (
-                    "Keeps indoor CO2 safely inside the 400–900 ppm healthy cognitive band while "
-                    "avoiding over-ventilation energy penalties."
+                    f"Keeps indoor CO2 within the 400–900 ppm safe zone ({co2['delta']:+.0f} ppm change) "
+                    "without wasting fan power."
                 ),
-                "expected_impact": "Balances indoor air quality and fan/conditioning load",
+                "expected_impact": "Healthy air quality at lower fan load",
             }
         )
 
     # 6. Battery storage dispatch
     batt = deltas["Battery_Storage_Level_Percent"]
     if batt["delta"] <= -1.0:
+        batt_kwh = float(breakdown.get("battery_dispatch_kwh", 0.0))
         recommendations.append(
             {
                 "priority": "Medium",
                 "category": "Battery Peak Shaving",
                 "title": f"Dispatch battery storage from {batt['before']:.1f}% to {batt['after']:.1f}%",
-                "action": f"Discharge {abs(batt['delta']):.1f}% state-of-charge while preserving 20% safety reserve.",
-                "rationale": "Offsets peak grid electricity draw and lowers Scope 2 carbon emissions.",
-                "expected_impact": f"Supports {savings['co2_saved_kg']:.1f} kgCO2 reduction",
+                "action": f"Use {abs(batt['delta']):.1f}% battery ({batt['before']:.1f}% → {batt['after']:.1f}%), keeping 20% backup.",
+                "rationale": (
+                    f"Supplies {batt_kwh:.1f} kWh/day from stored power, cutting grid draw and "
+                    f"saving {savings['co2_saved_kg']:.1f} kg CO2/day."
+                ),
+                "expected_impact": f"Offsets ~{batt_kwh:.1f} kWh/day from grid",
             }
         )
 
     # 7. Anomaly-specific remediation
     if anomaly_info and anomaly_info.get("Is_Anomaly"):
         reasons = anomaly_info.get("Anomaly_Reasons") or ["Operational Anomaly"]
+        residual = float(anomaly_info.get("Energy_Residual_kWh", 0.0))
+        actual_kwh = float(baseline.get("grid_energy_kwh", 0.0))
+        predicted_kwh = max(0.0, actual_kwh - residual)
         recommendations.append(
             {
                 "priority": "High",
                 "category": "Anomaly Remediation",
                 "title": f"Investigate flagged anomaly: {', '.join(reasons[:2])}",
-                "action": f"Audit schedules and sub-meters for: {', '.join(reasons)}.",
+                "action": f"Check schedules and meters for: {', '.join(reasons)}.",
                 "rationale": (
-                    f"Building exceeded normal baseline with energy residual "
-                    f"{anomaly_info.get('Energy_Residual_kWh', 0.0):+.1f} kWh."
+                    f"Trained model expected {predicted_kwh:,.0f} kWh, but actual usage was "
+                    f"{actual_kwh:,.0f} kWh ({residual:+,.0f} kWh difference)."
                 ),
-                "expected_impact": "Eliminates phantom loads and equipment drift",
+                "expected_impact": "Removes hidden waste and equipment drift",
             }
         )
 

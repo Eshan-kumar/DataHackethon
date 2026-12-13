@@ -92,3 +92,7 @@ def test_fastapi_endpoints() -> None:
         hist_json = hist.json()
         assert hist_json["total_runs"] >= 1
         assert hist_json["runs"][0]["building_id"] == target_id
+
+        reset = client.post("/api/reset-dataset")
+        assert reset.status_code == 200
+        assert reset.json()["dataset_rows"] == 9400
