@@ -109,7 +109,7 @@ def _candidate_estimators() -> dict[str, object]:
             max_depth=8,
             min_samples_leaf=20,
             random_state=42,
-            n_jobs=-1,
+            n_jobs=1,
         ),
         "HistGradientBoosting": HistGradientBoostingRegressor(
             max_iter=150,
@@ -125,6 +125,7 @@ def _candidate_estimators() -> dict[str, object]:
             min_child_samples=30,
             subsample_for_bin=50000,
             random_state=42,
+            n_jobs=1,
             verbose=-1,
         ),
     }
